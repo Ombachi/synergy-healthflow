@@ -12,7 +12,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
-import { PatientContext } from "@/components/patient-context";
 import { RoleGate } from "@/components/role-gate";
 import { WorkflowChip } from "@/components/workflow-chip";
 import { useEncounterMap, encounterCounts, type EncounterFilter } from "@/hooks/use-encounter";
@@ -339,8 +338,6 @@ function LabPortal() {
                   <div className="text-muted-foreground">{selected.clinical_notes}</div>
                 </div>
               )}
-
-              <PatientContext patientId={selected.patient_id} visitId={selected.visit_id} />
 
               {selSample && (
                 <div className="rounded border p-3 text-xs">

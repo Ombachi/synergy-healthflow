@@ -13,7 +13,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
-import { PatientContext } from "@/components/patient-context";
 import { RoleGate } from "@/components/role-gate";
 // Stock requests moved to global navigation under Orders (/orders/stock-requests).
 import { WorkflowChip } from "@/components/workflow-chip";
@@ -273,7 +272,6 @@ function PharmacyPortal() {
                   <div className="text-muted-foreground">{selected.instructions}</div>
                 </div>
               )}
-              {selPid && <PatientContext patientId={selPid} visitId={selected.visit_id} />}
               {selDispense && (
                 <div className="rounded border border-emerald-500/40 bg-emerald-500/5 p-3 text-xs">
                   <div className="font-medium">Dispensed</div>

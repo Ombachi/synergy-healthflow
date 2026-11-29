@@ -486,8 +486,8 @@ function VisitDetail() {
       </div>
 
       {/* Tab content */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
+      <div className="w-full min-w-0">
+        <div className="w-full min-w-0 space-y-4">
           {tab === "overview" && (
             <>
               <div className="rounded-lg border bg-card p-5">
@@ -783,13 +783,6 @@ function VisitDetail() {
           )}
         </div>
 
-        {/* Right rail: patient snapshot */}
-        <div className="space-y-4">
-          {/* Patient details card intentionally removed — all key details live in the sticky banner. */}
-
-          {/* Prior-encounter list intentionally removed — the encounter timeline above owns navigation. */}
-
-        </div>
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 import { useFacility } from "@/components/facility-context";
 import { operationalScope } from "@/lib/facility-scope";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { isActiveAdmission } from "@/lib/facility-filter";
 
 /**
  * Encounter-type map: given a set of visit_ids, tells you which are inpatient
@@ -19,11 +19,11 @@ export function useEncounterMap() {
     queryKey: ["encounter-map", activeFacility.id],
     staleTime: 30_000,
     queryFn: async () => {
-      const { data, error } = await operationalScope("admissions", activeFacility.id, "visit_id, discharged_at")
+      const { data, error } = await operationalScope("admissions", activeFacility.id, "visit_id, discharged_at, status")
         .is("discharged_at", null);
       if (error) throw error;
       const inpatient = new Set<string>();
-      ((data as unknown as { visit_id: string | null }[]) ?? []).forEach((row) => {
+      ((data as unknown as { visit_id: string | null; status: string | null; discharged_at: string | null }[]) ?? []).filter(isActiveAdmission).forEach((row) => {
         if (row.visit_id) inpatient.add(row.visit_id);
       });
       return {

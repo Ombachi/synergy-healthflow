@@ -13,3 +13,5 @@
 - Missing-page sign-out cancels queries and clears cached data before local session removal and replace-navigation to auth, so an unavailable landing page cannot trap a session.
 
 - Service catalog and inventory audit are facility-admin branch operations, not platform-admin pages; superadmin governs facilities and users only.
+- Inpatient lists, pickers and encounter classification share the browser-safe admission lifecycle helper and encounter-owned facility scope, so legacy status imports cannot diverge across workspaces.
+- Patient-only workspace roles are resolved without staff membership; patient record ownership and database access rules remain responsible for private self-service data.

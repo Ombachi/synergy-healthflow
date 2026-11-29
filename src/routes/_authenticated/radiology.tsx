@@ -1,6 +1,6 @@
 import { useFacility } from "@/components/facility-context";
 import { operationalScope } from "@/lib/facility-scope";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -12,7 +12,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
-import { PatientContext } from "@/components/patient-context";
 import { RoleGate } from "@/components/role-gate";
 import { useEncounterMap, encounterCounts, type EncounterFilter } from "@/hooks/use-encounter";
 import { EncounterTabs } from "@/components/encounter-tabs";
@@ -187,7 +186,6 @@ function RadPortal() {
     <div className="space-y-6">
       <div>
         <h1 className="flex items-center gap-2 text-2xl font-semibold"><ScanLine className="h-6 w-6 text-primary" /> Radiology portal</h1>
-        <Link to="/instruments" className="text-sm text-primary underline-offset-4 hover:underline">Equipment downtime & calibration records →</Link>
         <p className="text-sm text-muted-foreground">Schedule imaging and publish reports.</p>
       </div>
 
@@ -218,7 +216,6 @@ function RadPortal() {
                   {o.report && <span className="text-xs text-muted-foreground">✓ reported</span>}
                 </div>
               </div>
-              <PatientContext patientId={o.patient_id} visitId={o.visit_id} />
             </div>
           ))}
         </div>

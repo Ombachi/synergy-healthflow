@@ -3,6 +3,9 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BedDouble, User, Clock, Stethoscope, AlertTriangle, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { useFacility } from "@/components/facility-context";
+import { operationalScope } from "@/lib/facility-scope";
+import { isActiveAdmission } from "@/lib/facility-filter";
 import { useAuth } from "@/hooks/use-auth";
 import { RoleGate } from "@/components/role-gate";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,7 +30,7 @@ interface AdmissionRow {
   bed_id: string | null;
   admitted_at: string;
   discharged_at: string | null;
-  status: string;
+  status: string | null;
   acuity: string | null;
   primary_diagnosis: string | null;
   admission_reason: string | null;
@@ -46,6 +49,8 @@ function daysBetween(fromISO: string, toISO?: string | null) {
 }
 
 function MyInpatientsPage() {
+  const { activeFacility } = useFacility();
+  const facilityId = activeFacility.id;
   const { user, hasAnyRole } = useAuth();
   const isDoctor = hasAnyRole(["doctor"]);
   const [search, setSearch] = useState("");
@@ -54,17 +59,14 @@ function MyInpatientsPage() {
   const [mineOnly, setMineOnly] = useState(false);
 
   const admissions = useQuery({
-    queryKey: ["inpatients", user?.id, isDoctor],
+    queryKey: ["inpatients", facilityId, user?.id, isDoctor],
     enabled: !!user,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("admissions" as never)
-        .select("id, patient_id, visit_id, bed_id, admitted_at, discharged_at, status, acuity, primary_diagnosis, admission_reason, admitting_consultant, isolation_required, expected_discharge_date")
+      const { data, error } = await operationalScope("admissions", facilityId, "id, patient_id, visit_id, bed_id, admitted_at, discharged_at, status, acuity, primary_diagnosis, admission_reason, admitting_consultant, isolation_required, expected_discharge_date")
         .is("discharged_at", null)
-        .eq("status", "active")
         .order("admitted_at", { ascending: false });
       if (error) throw error;
-      return (data as unknown as AdmissionRow[]) ?? [];
+      return ((data as unknown as AdmissionRow[]) ?? []).filter(isActiveAdmission);
     },
   });
 
@@ -72,7 +74,7 @@ function MyInpatientsPage() {
   const bedIds = (admissions.data?.map((a) => a.bed_id).filter(Boolean) ?? []) as string[];
 
   const patients = useQuery({
-    queryKey: ["inpatients-patients", patientIds.join(",")],
+    queryKey: ["inpatients-patients", facilityId, patientIds.join(",")],
     enabled: patientIds.length > 0,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -85,7 +87,7 @@ function MyInpatientsPage() {
   });
 
   const beds = useQuery({
-    queryKey: ["inpatients-beds", bedIds.join(",")],
+    queryKey: ["inpatients-beds", facilityId, bedIds.join(",")],
     enabled: bedIds.length > 0,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -99,7 +101,7 @@ function MyInpatientsPage() {
 
   const wardIds = [...new Set((beds.data ?? []).map((b) => b.ward_id))];
   const wards = useQuery({
-    queryKey: ["inpatients-wards", wardIds.join(",")],
+    queryKey: ["inpatients-wards", facilityId, wardIds.join(",")],
     enabled: wardIds.length > 0,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -131,7 +133,8 @@ function MyInpatientsPage() {
       }
       const key = ward?.id ?? "__unassigned";
       if (!buckets.has(key)) buckets.set(key, { ward, rows: [] });
-      buckets.get(key)!.rows.push({ ...a, patient, bed });
+      const bucket = buckets.get(key);
+      if (bucket) bucket.rows.push({ ...a, ...(patient ? { patient } : {}), ...(bed ? { bed } : {}) });
     });
     return Array.from(buckets.values()).sort((a, b) =>
       (a.ward?.name ?? "zz").localeCompare(b.ward?.name ?? "zz"),
@@ -148,6 +151,7 @@ function MyInpatientsPage() {
   };
 
   const totalShown = grouped.reduce((s, g) => s + g.rows.length, 0);
+  const loadError = admissions.error ?? patients.error ?? beds.error ?? wards.error;
 
   return (
     <div className="space-y-6">
@@ -200,7 +204,14 @@ function MyInpatientsPage() {
       </div>
 
       {admissions.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
-      {!admissions.isLoading && totalShown === 0 && (
+      {loadError && (
+        <div role="alert" className="space-y-2 rounded-md border border-destructive p-4 text-sm">
+          <p className="font-medium">Inpatient records could not be loaded.</p>
+          <p className="break-words text-muted-foreground">{loadError.message}</p>
+          <Button variant="outline" size="sm" onClick={() => { void admissions.refetch(); void patients.refetch(); void beds.refetch(); void wards.refetch(); }}>Retry</Button>
+        </div>
+      )}
+      {!loadError && !admissions.isLoading && !patients.isLoading && totalShown === 0 && (
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted-foreground">
             No inpatients match your filters.

@@ -1,3 +1,10 @@
+# Patient portal, dashboard and inpatient review
+- [ ] Remove screenshot-identified redundant context, equipment link and duplicate dashboard metrics.
+- [ ] Extend systems examination across the available chart width without crowding controls.
+- [ ] Diagnose missing admitted patients and correct the supported admission query path.
+- [ ] Explain the existing portal, billing and encounter flow and identify external-database blockers.
+- [ ] Run targeted checks and verify available live screens.
+
 # Administrator role streamlining
 - [ ] Restrict Superadmin menus and page access to platform controls, including mixed-role accounts.
 - [ ] Remove Facility Admin HR management and retain branch operations and personal self-service.

@@ -118,7 +118,7 @@ function AdmissionsPage() {
       if (!bed) throw new Error("No free beds available");
       const { data: adm, error: aErr } = await supabase.from("admissions" as never).insert({
         patient_id: r.patient_id, bed_id: bed.id, admission_reason: r.reason,
-        acuity: r.acuity, isolation_required: r.isolation_required, admitted_by: user?.id,
+        acuity: r.acuity, isolation_required: r.isolation_required, admitted_by: user?.id, status: "active",
       } as never).select("id").single();
       if (aErr) throw aErr;
       const admId = (adm as { id: string }).id;
@@ -131,6 +131,8 @@ function AdmissionsPage() {
       qc.invalidateQueries({ queryKey: ["adm-req"] });
       qc.invalidateQueries({ queryKey: ["beds-free"] });
       qc.invalidateQueries({ queryKey: ["haims-active-admissions"] });
+      qc.invalidateQueries({ queryKey: ["inpatients"] });
+      qc.invalidateQueries({ queryKey: ["encounter-map"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });

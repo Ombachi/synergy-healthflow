@@ -277,12 +277,12 @@ export function SystemsExamination({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-medium">
+      <div className="grid min-w-0 gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium">
           <Stethoscope className="h-4 w-4 text-primary" /> Systems examination
           <Badge variant="outline">{filled}/{visibleSystems.length} documented</Badge>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Button size="sm" variant="outline" onClick={markAllNormal} disabled={disabled}>
             <Sparkles className="h-3.5 w-3.5" /> Mark all normal
           </Button>
@@ -303,26 +303,26 @@ export function SystemsExamination({
               key={sys.key}
               className={`flex flex-col rounded-lg border bg-card transition-colors ${isOpen ? "col-span-full" : ""} ${s.normal ? "border-primary/40" : abnormal ? "border-destructive/50" : ""}`}
             >
-              <div className="flex items-center justify-between gap-2 px-3 py-2">
-                <button type="button" onClick={() => toggle(sys.key)} className="flex min-w-0 items-center gap-1.5 text-left text-sm font-medium">
+              <div className="flex min-w-0 flex-col items-start gap-2 px-3 py-3">
+                <Button type="button" variant="ghost" onClick={() => toggle(sys.key)} aria-expanded={isOpen} className="h-auto w-full min-w-0 justify-start whitespace-normal p-0 text-left text-sm font-medium">
                   {isOpen ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
-                  <span className="truncate">{sys.label}</span>
-                </button>
+                  <span>{sys.label}</span>
+                </Button>
                 <div className="flex shrink-0 gap-1" role="group" aria-label={`${sys.label} status`}>
-                  <button
+                  <Button variant={s.normal ? "default" : "outline"}
                     type="button" disabled={disabled} aria-pressed={!!s.normal}
                     onClick={() => (s.normal ? update(sys.key, { normal: false }) : markNormal(sys))}
-                    className={`rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors disabled:opacity-50 ${s.normal ? "border-primary bg-primary text-primary-foreground" : "hover:bg-accent"}`}
+                    className="h-7 px-2.5 text-xs"
                   >
                     <CheckCircle2 className="mr-1 inline h-3 w-3" />Normal
-                  </button>
-                  <button
+                  </Button>
+                  <Button variant={abnormal ? "destructive" : "outline"}
                     type="button" disabled={disabled} aria-pressed={abnormal}
                     onClick={() => { update(sys.key, { normal: false, comment: s.normal ? "" : s.comment }); setOpen((o) => ({ ...o, [sys.key]: true })); }}
-                    className={`rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors disabled:opacity-50 ${abnormal ? "border-destructive bg-destructive text-destructive-foreground" : "hover:bg-accent"}`}
+                    className="h-7 px-2.5 text-xs"
                   >
                     Abnormal
-                  </button>
+                  </Button>
                 </div>
               </div>
               {!isOpen && s.comment && <p className="line-clamp-2 px-3 pb-2 text-xs text-muted-foreground">{s.comment}</p>}

@@ -1,9 +1,17 @@
 import { describe, test } from "node:test";
 import { strict as assert } from "node:assert";
-import { encounterFacilityFilter, requireFacilityId } from "./facility-filter";
+import { encounterFacilityFilter, requireFacilityId, isActiveAdmission } from "./facility-filter";
 import { canAccess } from "./role-permissions";
 
 describe("facility access", () => {
+  test("active admitted patients are visible until discharge", () => {
+    assert.equal(isActiveAdmission({ status: "active", discharged_at: null }), true);
+    assert.equal(isActiveAdmission({ status: "admitted", discharged_at: null }), true);
+    assert.equal(isActiveAdmission({ status: null, discharged_at: null }), true);
+    assert.equal(isActiveAdmission({ status: "active", discharged_at: "2026-11-29T12:12:00Z" }), false);
+    assert.equal(isActiveAdmission({ status: "cancelled", discharged_at: null }), false);
+    assert.equal(isActiveAdmission({ status: "pending", discharged_at: null }), false);
+  });
   test("unsaved fallback branches cannot load operational records", () => {
     assert.throws(() => requireFacilityId("fac-main"));
     assert.equal(requireFacilityId("11111111-1111-4111-8111-111111111111"), "11111111-1111-4111-8111-111111111111");

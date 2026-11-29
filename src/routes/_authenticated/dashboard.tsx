@@ -42,7 +42,7 @@ function Dashboard() {
   if (!roles.includes("admin") && roles.some((r) => r === "doctor" || r === "nurse" || r === "receptionist")) {
     return (
       <div className="space-y-6">
-        <DepartmentMetrics />
+        {!roles.includes("doctor") && <DepartmentMetrics />}
         <QueueRouter />
       </div>
     );
