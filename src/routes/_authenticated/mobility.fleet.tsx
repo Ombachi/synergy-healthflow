@@ -20,7 +20,7 @@ import {
   useVehicleDocuments, useVehicleEquipment, useEquipmentTypes, useVehicles, useDeleteRow,
 } from "@/modules/mobility/api";
 import {
-  VEHICLE_STATUSES, VEHICLE_STATUS_CLASS, VEHICLE_STATUS_LABEL,
+  VEHICLE_STATUSES, VEHICLE_STATUS_CLASS, VEHICLE_STATUS_LABEL, VEHICLE_TYPE_OPTIONS, vehicleTypeOption,
 } from "@/modules/mobility/types";
 import type { Vehicle, VehicleStatus } from "@/modules/mobility/types";
 import { formatKes } from "@/modules/mobility/pricing/pricing";
