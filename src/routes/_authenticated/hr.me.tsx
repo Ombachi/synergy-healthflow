@@ -91,8 +91,7 @@ function HrMePage() {
     if (!emp || !user) return;
     setSaving(true);
     const { error } = await supabase.from("employees" as never).update({
-      full_name: emp.full_name, national_id: emp.national_id, date_of_birth: emp.date_of_birth,
-      gender: emp.gender, phone: emp.phone, email: emp.email, address: emp.address,
+      phone: emp.phone, address: emp.address,
       emergency_contact_name: emp.emergency_contact_name, emergency_contact_phone: emp.emergency_contact_phone,
     } as never).eq("id", user.id);
 
@@ -125,15 +124,15 @@ function HrMePage() {
       </div>
 
       <Card>
-        <CardHeader><CardTitle>Personal information</CardTitle></CardHeader>
+        <CardHeader><CardTitle>Personal information</CardTitle><p className="text-xs text-muted-foreground">Official identity details are managed by HR. To change them, submit a request to HR Administration. You can update your phone, address and emergency contact.</p></CardHeader>
         <CardContent className="grid gap-3 md:grid-cols-2">
-          <F label="Full name" v={emp.full_name} on={(v) => setEmp({ ...emp, full_name: v })} />
+          <F label="Full name" v={emp.full_name} readOnly />
           <F label="Employee No" v={emp.employee_no ?? ""} readOnly />
-          <F label="National ID" v={emp.national_id ?? ""} on={(v) => setEmp({ ...emp, national_id: v })} />
-          <F label="Date of birth" type="date" v={emp.date_of_birth ?? ""} on={(v) => setEmp({ ...emp, date_of_birth: v })} />
-          <F label="Gender" v={emp.gender ?? ""} on={(v) => setEmp({ ...emp, gender: v })} />
+          <F label="National ID" v={emp.national_id ?? ""} readOnly />
+          <F label="Date of birth" type="date" v={emp.date_of_birth ?? ""} readOnly />
+          <F label="Gender" v={emp.gender ?? ""} readOnly />
           <F label="Phone" v={emp.phone ?? ""} on={(v) => setEmp({ ...emp, phone: v })} />
-          <F label="Email" v={emp.email ?? ""} on={(v) => setEmp({ ...emp, email: v })} />
+          <F label="Email" v={emp.email ?? ""} readOnly />
           <F label="Address" v={emp.address ?? ""} on={(v) => setEmp({ ...emp, address: v })} />
           <F label="Emergency contact name" v={emp.emergency_contact_name ?? ""} on={(v) => setEmp({ ...emp, emergency_contact_name: v })} />
           <F label="Emergency contact phone" v={emp.emergency_contact_phone ?? ""} on={(v) => setEmp({ ...emp, emergency_contact_phone: v })} />
@@ -214,7 +213,7 @@ function F({ label, v, on, type = "text", readOnly = false }: { label: string; v
   return (
     <div className="space-y-1">
       <Label className="text-xs">{label}</Label>
-      <Input type={type} value={v} readOnly={readOnly} onChange={(e) => on?.(e.target.value)} />
+      <Input type={type} value={v} readOnly={readOnly} disabled={readOnly} className={readOnly ? "bg-muted" : undefined} onChange={(e) => on?.(e.target.value)} />
     </div>
   );
 }

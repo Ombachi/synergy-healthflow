@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useSessionTab } from "@/hooks/use-session-tab";
 import { createContext, useContext, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useServerFn } from "@tanstack/react-start";
@@ -50,7 +51,7 @@ function HrAdminPage() {
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [activeFacility.id, revision, loadStaff]);
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useSessionTab("hr-admin", "overview");
 
   if (loading) return <p role="status">Loading branch staff…</p>;
   if (error) return <div className="space-y-3"><h1 className="text-2xl font-bold">HR administration</h1><p role="alert" className="text-destructive">{error}</p><Button onClick={() => setRevision(r => r + 1)}>Retry</Button></div>;

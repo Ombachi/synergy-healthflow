@@ -20,6 +20,8 @@ import { exportReceiptPDF } from "@/lib/receipt-pdf";
 import { LabResultsViewer } from "@/components/lab-results-viewer";
 import { MpesaPayPanel } from "@/components/mpesa-pay";
 import { ImagingViewer } from "@/components/imaging-viewer";
+import { AssessmentHub } from "@/components/assessment-hub";
+import { useSessionTab } from "@/hooks/use-session-tab";
 
 export const Route = createFileRoute("/_authenticated/me")({  head: () => ({ meta: [{ title: "Me — Litu Vault" }, { name: "description", content: "Me workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Me — Litu Vault" }, { property: "og:description", content: "Me workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 component: PatientTimeline });
@@ -50,6 +52,7 @@ interface ImagingRow { id: string; modality: string; status: string; findings: s
 const RANGES_DAYS: Record<string, number> = { "7d": 7, "30d": 30, "90d": 90, "1y": 365, all: 100000 };
 
 function PatientTimeline() {
+  const [meTab, setMeTab] = useSessionTab("me", "timeline");
   const { user } = useAuth();
   const qc = useQueryClient();
   const [range, setRange] = useState<keyof typeof RANGES_DAYS>("30d");
@@ -263,7 +266,7 @@ function PatientTimeline() {
         <p className="text-sm text-muted-foreground">{patient.data.full_name}</p>
       </div>
 
-      <Tabs defaultValue="timeline">
+      <Tabs value={meTab} onValueChange={setMeTab}>
         <TabsList>
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
           <TabsTrigger value="appointments">Appointments</TabsTrigger>
@@ -274,8 +277,13 @@ function PatientTimeline() {
 
           <TabsTrigger value="bills">Bills</TabsTrigger>
           <TabsTrigger value="payments">Payment history</TabsTrigger>
+          <TabsTrigger value="assessments">Assessments</TabsTrigger>
 
         </TabsList>
+
+        <TabsContent value="assessments" className="mt-4">
+          <AssessmentHub embedded />
+        </TabsContent>
 
         <TabsContent value="timeline" className="mt-4 space-y-6">
           <div className="flex justify-end gap-1">

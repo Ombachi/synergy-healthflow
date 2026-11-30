@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Pager, usePager } from "@/components/pager";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Ambulance, MapPin } from "lucide-react";
 
 import { RoleGate } from "@/components/role-gate";
@@ -9,7 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-import { useCancelRequest, useDrivers, useRequests, useTrips, useVehicles } from "@/modules/mobility/api";
+import { useCancelRequest, useDrivers, useMyPatient, useRequests, useTrips, useVehicles } from "@/modules/mobility/api";
+import { useAuth } from "@/hooks/use-auth";
+import { isOwnMobilityRequest } from "@/lib/mobility-ownership";
+import { useSessionTab } from "@/hooks/use-session-tab";
 import {
   SERVICE_LABEL, STATUS_CLASS, STATUS_LABEL, isActive, progressPct,
 } from "@/modules/mobility/types";
@@ -38,12 +41,19 @@ function dmy(iso: string | null | undefined): string {
 }
 
 function MyTripsPage() {
-  const { data: requests = [], isLoading } = useRequests();
+  const { user } = useAuth();
+  const { data: myPatient } = useMyPatient();
+  const { data: allRequests = [], isLoading } = useRequests();
+  // My trips is personal: dispatchers use /mobility/dispatch for the full queue.
+  const requests = useMemo(
+    () => allRequests.filter((r) => isOwnMobilityRequest(r, user?.id, myPatient?.id)),
+    [allRequests, user?.id, myPatient?.id],
+  );
   const { data: trips = [] } = useTrips();
   const { data: vehicles = [] } = useVehicles();
   const { data: drivers = [] } = useDrivers();
   const cancel = useCancelRequest();
-  const [tab, setTab] = useState("active");
+  const [tab, setTab] = useSessionTab("mobility-trips", "active");
 
   const tripFor = (r: MobilityRequest) => trips.find((t) => t.request_id === r.id) ?? null;
 

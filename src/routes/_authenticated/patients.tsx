@@ -76,7 +76,8 @@ function PatientsPage() {
         const { data, error } = await supabase
           .from("patients" as never)
           .select(MASKED_COLS)
-          .eq("facility_id", activeFacility.id)
+          // Legacy records created before branch scoping have no facility yet.
+          .or(`facility_id.eq.${activeFacility.id},facility_id.is.null`)
           .is("deleted_at", null)
           .or(
             `full_name.ilike.${like},medical_record_number.ilike.${like},phone.ilike.${like},id_number.ilike.${like},email.ilike.${like}`,

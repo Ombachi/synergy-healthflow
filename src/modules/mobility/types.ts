@@ -433,3 +433,19 @@ export function progressPct(status: TripStatus): number {
   if (i < 0) return 100;
   return Math.round((i / (TRIP_FLOW.length - 1)) * 100);
 }
+
+/** Fleet vehicle types. `vehicle_type` drives dispatch matching; `category` is the sub-type. */
+export const VEHICLE_TYPE_OPTIONS: { value: string; label: string; vehicle_type: string; category: string }[] = [
+  { value: "cab", label: "Cab", vehicle_type: "cab", category: "standard" },
+  { value: "ambulance_bls", label: "Ambulance — BLS", vehicle_type: "ambulance", category: "bls" },
+  { value: "ambulance_als", label: "Ambulance — ALS", vehicle_type: "ambulance", category: "als" },
+  { value: "patient_van", label: "Patient van", vehicle_type: "assisted", category: "patient_van" },
+  { value: "wheelchair_van", label: "Wheelchair van", vehicle_type: "assisted", category: "wheelchair" },
+  { value: "stretcher_van", label: "Stretcher van", vehicle_type: "assisted", category: "stretcher" },
+  { value: "hearse", label: "Hearse", vehicle_type: "hearse", category: "standard" },
+];
+
+export function vehicleTypeOption(v: { vehicle_type: string; category: string | null }) {
+  return VEHICLE_TYPE_OPTIONS.find((o) => o.vehicle_type === v.vehicle_type && o.category === (v.category ?? ""))
+    ?? VEHICLE_TYPE_OPTIONS.find((o) => o.vehicle_type === v.vehicle_type) ?? null;
+}

@@ -96,12 +96,13 @@ function FleetPage() {
 
 function VehiclesTab() {
   const { data: vehicles = [], isLoading } = useVehicles();
+  const { data: drivers = [] } = useDrivers();
   const update = useUpdateRow("mobility_vehicles");
   const insert = useInsertRow("mobility_vehicles");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({
-    registration: "", vehicle_type: "ambulance_bls", make: "", model: "", capacity: "2", base_location: "",
+    registration: "", type_option: "ambulance_bls", make: "", model: "", capacity: "2", base_location: "",
   });
 
   const rows = useMemo(() => {
@@ -126,7 +127,7 @@ function VehiclesTab() {
               <DialogHeader><DialogTitle>Add vehicle</DialogTitle></DialogHeader>
               <div className="grid grid-cols-2 gap-3">
                 {[
-                  ["registration", "Registration"], ["vehicle_type", "Vehicle type"],
+                  ["registration", "Registration"],
                   ["make", "Make"], ["model", "Model"],
                   ["capacity", "Capacity"], ["base_location", "Base location"],
                 ].map(([key, label]) => (
@@ -138,13 +139,23 @@ function VehiclesTab() {
                     />
                   </div>
                 ))}
+                <div className="col-span-2">
+                  <Label>Vehicle type</Label>
+                  <Select value={form.type_option} onValueChange={(v) => setForm({ ...form, type_option: v })}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {VEHICLE_TYPE_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
               <Button
                 disabled={!form.registration || insert.isPending}
                 onClick={() => {
                   insert.mutate({
                     registration: form.registration,
-                    vehicle_type: form.vehicle_type || "cab",
+                    vehicle_type: (VEHICLE_TYPE_OPTIONS.find((o) => o.value === form.type_option) ?? VEHICLE_TYPE_OPTIONS[0]).vehicle_type,
+                    category: (VEHICLE_TYPE_OPTIONS.find((o) => o.value === form.type_option) ?? VEHICLE_TYPE_OPTIONS[0]).category,
                     make: form.make || null,
                     model: form.model || null,
                     capacity: Number(form.capacity || 2),
@@ -171,21 +182,65 @@ function VehiclesTab() {
               <TableHead>Make / model</TableHead>
               <TableHead>Base</TableHead>
               <TableHead>Capacity</TableHead>
+              <TableHead>Driver</TableHead>
               <TableHead>Status</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {isLoading && <TableRow><TableCell colSpan={6}>Loading…</TableCell></TableRow>}
+            {isLoading && <TableRow><TableCell colSpan={7}>Loading…</TableCell></TableRow>}
             {!isLoading && rows.length === 0 && (
-              <TableRow><TableCell colSpan={6} className="text-muted-foreground">No vehicles.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={7} className="text-muted-foreground">No vehicles.</TableCell></TableRow>
             )}
             {pager.slice.map((v: Vehicle) => (
               <TableRow key={v.id}>
                 <TableCell className="font-medium">{v.registration}</TableCell>
-                <TableCell className="capitalize">{v.vehicle_type.replace(/_/g, " ")}</TableCell>
+                <TableCell>
+                  <Select
+                    value={vehicleTypeOption(v)?.value ?? ""}
+                    onValueChange={(val) => {
+                      const o = VEHICLE_TYPE_OPTIONS.find((x) => x.value === val);
+                      if (!o) return;
+                      update.mutate({ id: v.id, patch: { vehicle_type: o.vehicle_type, category: o.category } },
+                        { onSuccess: () => toast.success(`${v.registration} set to ${o.label}`), onError: (e) => toast.error((e as Error).message) });
+                    }}
+                  >
+                    <SelectTrigger className="h-8 w-[170px]" aria-label={`Vehicle type for ${v.registration}`}>
+                      <SelectValue placeholder={v.vehicle_type.replace(/_/g, " ")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {VEHICLE_TYPE_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </TableCell>
                 <TableCell>{[v.make, v.model].filter(Boolean).join(" ") || "—"}</TableCell>
                 <TableCell>{v.base_location ?? "—"}</TableCell>
                 <TableCell>{v.capacity}</TableCell>
+                <TableCell>
+                  <Select
+                    value={v.driver_id ?? "none"}
+                    onValueChange={(val) => {
+                      const driverId = val === "none" ? null : val;
+                      const d = drivers.find((x) => x.id === driverId);
+                      update.mutate({ id: v.id, patch: { driver_id: driverId } },
+                        { onSuccess: () => toast.success(d ? `${d.full_name} assigned to ${v.registration}` : `Driver removed from ${v.registration}`), onError: (e) => toast.error((e as Error).message) });
+                    }}
+                  >
+                    <SelectTrigger className="h-8 w-[170px]" aria-label={`Driver for ${v.registration}`}>
+                      <SelectValue placeholder="Assign driver" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No driver</SelectItem>
+                      {drivers.filter((d) => d.active || d.id === v.driver_id).map((d) => {
+                        const elsewhere = vehicles.find((x) => x.driver_id === d.id && x.id !== v.id);
+                        return (
+                          <SelectItem key={d.id} value={d.id}>
+                            {d.full_name}{elsewhere ? ` (on ${elsewhere.registration})` : ""}
+                          </SelectItem>
+                        );
+                      })}
+                    </SelectContent>
+                  </Select>
+                </TableCell>
                 <TableCell>
                   <Select
                     value={v.status}
