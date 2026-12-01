@@ -5,8 +5,10 @@ import { canAccess, ROLE_HOME } from "./role-permissions";
 import { isItemVisibleForRoles } from "./navigation-visibility";
 
 describe("role and module access", () => {
-  it("lands facility administrators on the dedicated branch staff page", () => {
-    assert.equal(ROLE_HOME["facility_admin"], "/facility/staff");
+  it("lands facility administrators on the branch dashboard and keeps branch staff reachable", () => {
+    assert.equal(ROLE_HOME["facility_admin"], "/dashboard");
+    for (const path of ["/beds", "/nursing-station", "/ward-analytics"]) assert.equal(canAccess(path, ["facility_admin"]), true, path);
+    assert.equal(canAccess("/beds", ["superadmin"]), false);
     assert.equal(canAccess("/facility/staff", ["facility_admin"]), true);
     assert.equal(canAccess("/facility/staff", ["doctor"]), false);
     assert.equal(canAccess("/facility/staff", ["patient"]), false);

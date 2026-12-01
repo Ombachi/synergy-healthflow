@@ -29,6 +29,16 @@ interface Req {
   admission_id: string | null;
 }
 
+
+/** The patient's open encounter, so the stay joins the same visit and bill. */
+async function openVisitIdFor(patientId: string, facilityId: string): Promise<string | null> {
+  const { data } = await supabase.from("visits" as never).select("id")
+    .eq("patient_id", patientId).eq("status", "open")
+    .or(`facility_id.eq.${facilityId},facility_id.is.null`)
+    .order("created_at", { ascending: false }).limit(1);
+  return ((data as unknown as { id: string }[] | null) ?? [])[0]?.id ?? null;
+}
+
 function AdmissionsPage() {
   const { activeFacility } = useFacility();
   const facilityId = activeFacility.id;
@@ -116,8 +126,9 @@ function AdmissionsPage() {
       });
       const bed = candidates[0] ?? (beds.data ?? []).find((b) => !r.preferred_ward_id || b.ward_id === r.preferred_ward_id) ?? (beds.data ?? [])[0];
       if (!bed) throw new Error("No free beds available");
+      const visitId = await openVisitIdFor(r.patient_id, facilityId);
       const { data: adm, error: aErr } = await supabase.from("admissions" as never).insert({
-        patient_id: r.patient_id, bed_id: bed.id, admission_reason: r.reason,
+        patient_id: r.patient_id, visit_id: visitId, facility_id: facilityId, bed_id: bed.id, admission_reason: r.reason,
         acuity: r.acuity, isolation_required: r.isolation_required, admitted_by: user?.id, status: "active",
       } as never).select("id").single();
       if (aErr) throw aErr;

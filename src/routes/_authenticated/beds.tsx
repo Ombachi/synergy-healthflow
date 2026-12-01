@@ -12,6 +12,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { RoleGate } from "@/components/role-gate";
+import { useFacility } from "@/components/facility-context";
+import { operationalScope } from "@/lib/facility-scope";
 
 export const Route = createFileRoute("/_authenticated/beds")({
   head: () => ({ meta: [{ title: "Beds — Litu Vault" }, { name: "description", content: "Beds workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Beds — Litu Vault" }, { property: "og:description", content: "Beds workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -23,10 +25,22 @@ interface Bed { id: string; ward_id: string; code: string; status: string }
 interface Patient { id: string; full_name: string; medical_record_number: string | null }
 interface Admission { id: string; patient_id: string; bed_id: string | null; admitted_at: string; status: string; admission_reason: string | null }
 
+
+/** The patient's open encounter, so the stay joins the same visit and bill. */
+async function openVisitIdFor(patientId: string, facilityId: string): Promise<string | null> {
+  const { data } = await supabase.from("visits" as never).select("id")
+    .eq("patient_id", patientId).eq("status", "open")
+    .or(`facility_id.eq.${facilityId},facility_id.is.null`)
+    .order("created_at", { ascending: false }).limit(1);
+  return ((data as unknown as { id: string }[] | null) ?? [])[0]?.id ?? null;
+}
+
 function BedsPage() {
   const qc = useQueryClient();
-  const { user, hasRole } = useAuth();
-  const isAdmin = hasRole("admin");
+  const { user, hasAnyRole } = useAuth();
+  const { activeFacility } = useFacility();
+  const facilityId = activeFacility.id;
+  const isAdmin = hasAnyRole(["admin", "facility_admin"]);
   const [rateDraft, setRateDraft] = useState<Record<string, string>>({});
   const [wardOpen, setWardOpen] = useState(false);
   const [wardForm, setWardForm] = useState({ name: "", code: "", department: "" });
@@ -46,8 +60,8 @@ function BedsPage() {
     const { data } = await supabase.from("beds" as never).select("*").order("code");
     return (data as unknown as Bed[]) ?? [];
   }});
-  const admissions = useQuery({ queryKey:["admissions"], queryFn: async () => {
-    const { data } = await supabase.from("admissions" as never).select("*").eq("status","active").order("admitted_at",{ ascending: false });
+  const admissions = useQuery({ queryKey:["admissions", facilityId], queryFn: async () => {
+    const { data } = await operationalScope("admissions", facilityId, "*").eq("status","active").order("admitted_at",{ ascending: false });
     return (data as unknown as Admission[]) ?? [];
   }});
   const pIds = Array.from(new Set((admissions.data ?? []).map(a => a.patient_id)));
@@ -87,13 +101,14 @@ function BedsPage() {
   });
   const admit = useMutation({
     mutationFn: async () => {
+      const visitId = await openVisitIdFor(admForm.patient_id, facilityId);
       const { error } = await supabase.from("admissions" as never).insert({
-        patient_id: admForm.patient_id, bed_id: admForm.bed_id, admission_reason: admForm.reason || null, admitted_by: user?.id,
+        patient_id: admForm.patient_id, visit_id: visitId, facility_id: facilityId, bed_id: admForm.bed_id, admission_reason: admForm.reason || null, admitted_by: user?.id,
       } as never);
       if (error) throw error;
     },
     onSuccess: () => { toast.success("Patient admitted"); setAdmOpen(false); setAdmForm({patient_id:"",bed_id:"",reason:""}); setSearch("");
-      qc.invalidateQueries({queryKey:["admissions"]}); qc.invalidateQueries({queryKey:["beds"]}); },
+      qc.invalidateQueries({queryKey:["admissions"]}); qc.invalidateQueries({queryKey:["beds"]}); qc.invalidateQueries({queryKey:["inpatients"]}); },
     onError: (e: Error) => toast.error(e.message),
   });
   const discharge = useMutation({
@@ -101,7 +116,7 @@ function BedsPage() {
       const { error } = await supabase.from("admissions" as never).update({ status:"discharged", discharged_at: new Date().toISOString(), discharged_by: user?.id } as never).eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => { toast.success("Discharged"); qc.invalidateQueries({queryKey:["admissions"]}); qc.invalidateQueries({queryKey:["beds"]}); },
+    onSuccess: () => { toast.success("Discharged"); qc.invalidateQueries({queryKey:["admissions"]}); qc.invalidateQueries({queryKey:["beds"]}); qc.invalidateQueries({queryKey:["inpatients"]}); },
     onError: (e: Error) => toast.error(e.message),
   });
   const transfer = useMutation({
@@ -115,7 +130,7 @@ function BedsPage() {
       if (error) throw error;
     },
     onSuccess: () => { toast.success("Transferred"); setTransferFor(null); setTransferTo("");
-      qc.invalidateQueries({queryKey:["admissions"]}); qc.invalidateQueries({queryKey:["beds"]}); },
+      qc.invalidateQueries({queryKey:["admissions"]}); qc.invalidateQueries({queryKey:["beds"]}); qc.invalidateQueries({queryKey:["inpatients"]}); },
     onError: (e: Error) => toast.error(e.message),
   });
 

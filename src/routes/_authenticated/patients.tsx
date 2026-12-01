@@ -172,7 +172,7 @@ function PatientsPage() {
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
-              pager.setPage(0);
+              pager.setPage(1);
             }}
             className="pl-8"
           />

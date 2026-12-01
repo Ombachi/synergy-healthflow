@@ -9,7 +9,8 @@ describe("admin sidebar boundaries", () => {
     assert.equal(isItemVisibleForRoles("/coming-soon/nursing-triage", "outpatient", ["superadmin"]), false);
   });
   it("gives facility admin branch operations but no platform provisioning", () => {
-    assert.equal(isItemVisibleForRoles("/roster", "hr-management", ["facility_admin"]), true);
+    assert.equal(isItemVisibleForRoles("/roster", "hr-management", ["facility_admin"]), false);
+    for (const path of ["/beds", "/nursing-station", "/ward-analytics"]) assert.equal(isItemVisibleForRoles(path, "inpatient", ["facility_admin"]), true, path);
     assert.equal(isItemVisibleForRoles("/inventory", "store", ["facility_admin"]), true);
     assert.equal(isItemVisibleForRoles("/audit-inventory", "store", ["facility_admin"]), true);
     assert.equal(isItemVisibleForRoles("/service-catalog", "admin", ["facility_admin"]), true);

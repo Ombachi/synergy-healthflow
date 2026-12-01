@@ -403,6 +403,7 @@ export type Database = {
           discharged_at: string | null
           discharged_by: string | null
           expected_discharge_date: string | null
+          facility_id: string | null
           id: string
           isolation_required: boolean
           patient_id: string
@@ -423,6 +424,7 @@ export type Database = {
           discharged_at?: string | null
           discharged_by?: string | null
           expected_discharge_date?: string | null
+          facility_id?: string | null
           id?: string
           isolation_required?: boolean
           patient_id: string
@@ -442,6 +444,7 @@ export type Database = {
           discharged_at?: string | null
           discharged_by?: string | null
           expected_discharge_date?: string | null
+          facility_id?: string | null
           id?: string
           isolation_required?: boolean
           patient_id?: string
@@ -9919,6 +9922,10 @@ export type Database = {
           id: string
           onboarded: boolean
         }[]
+      }
+      is_any_facility_admin: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       is_clinical_requester: {
         Args: Record<PropertyKey, never>

@@ -17,7 +17,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { exportInvoicePDF } from "@/lib/invoice-pdf";
 import { initiateMpesaPayment, getMpesaPaymentStatus } from "@/lib/mpesa.functions";
 import { Pager, usePager } from "@/components/pager";
-import { isSearching, startOfTodayISO, TODAY_EMPTY_MESSAGE } from "@/lib/today-scope";
+import { isSearching, startOfTodayISO } from "@/lib/today-scope";
+import { defaultInvoiceFilter } from "@/lib/billing-scope";
 
 export const Route = createFileRoute("/_authenticated/billing")({ head: () => ({ meta: [{ title: "Billing | Litu Vault" }, { name: "description", content: "Billing workspace for the selected healthcare facility." }, { property: "og:title", content: "Billing | Litu Vault" }, { property: "og:description", content: "Billing workspace for the selected healthcare facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }), component: BillingPage });
 
@@ -46,10 +47,10 @@ function BillingPage() {
 
   const term = search.trim();
   const searching = isSearching(term);
-  // Default: only today's invoices. Older invoices are reachable via search
-  // (patient name / MRN) — history is never bulk-loaded into the browser.
+  // Default: every unpaid bill from any date plus today's settled bills.
+  // Older settled invoices stay reachable via search (patient name / MRN).
   const invoices = useQuery({
-    queryKey: ["invoices", facilityId, searching ? term.toLowerCase() : "today"],
+    queryKey: ["invoices", facilityId, searching ? term.toLowerCase() : "unpaid-and-today"],
     queryFn: async () => {
       if (searching) {
         const like = `%${term}%`;
@@ -61,7 +62,7 @@ function BillingPage() {
         if (error) throw error;
         return (data as unknown as Invoice[]) ?? [];
       }
-      const { data, error } = await operationalScope("invoices", facilityId).gte("created_at", startOfTodayISO()).order("created_at", { ascending: false }).limit(500);
+      const { data, error } = await operationalScope("invoices", facilityId).or(defaultInvoiceFilter(startOfTodayISO())).order("created_at", { ascending: false }).limit(500);
       if (error) throw error;
       return (data as unknown as Invoice[]) ?? [];
     },
@@ -331,7 +332,7 @@ function BillingPage() {
               <tr><td colSpan={10} className="p-6 text-center text-muted-foreground">Loading invoices…</td></tr>
             )}
             {!invoices.isLoading && filtered.length === 0 && (
-              <tr><td colSpan={10} className="p-6 text-center text-muted-foreground">{searching ? "No invoices match your search." : TODAY_EMPTY_MESSAGE}</td></tr>
+              <tr><td colSpan={10} className="p-6 text-center text-muted-foreground">{searching ? "No invoices match your search." : "No unpaid bills and nothing billed today. Search a patient to see older settled bills."}</td></tr>
             )}
             {pager.slice.map((inv) => {
               const due = inv.total_cents - inv.paid_cents;

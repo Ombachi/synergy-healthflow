@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ListOrdered, BellRing } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { canCompleteQueueEntry } from "@/lib/queue-rules";
 import { useAuth } from "@/hooks/use-auth";
 import { WorkflowChip, workflowLabel } from "@/components/workflow-chip";
 import { NurseStation } from "@/components/workstations/nurse-station";
@@ -135,7 +136,7 @@ function QueueBoard() {
                       </div>
                       <div className="flex gap-1">
                         {!q.called_at && <Button size="sm" variant="outline" onClick={() => call.mutate(q.id)}><BellRing className="h-3 w-3" /></Button>}
-                        <Button size="sm" onClick={() => serve.mutate(q.id)}>Done</Button>
+                        {canCompleteQueueEntry(roles, q.queue_type) && <Button size="sm" onClick={() => serve.mutate(q.id)}>Done</Button>}
                       </div>
                     </div>
                   );

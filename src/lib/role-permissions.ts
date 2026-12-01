@@ -30,7 +30,7 @@ const EMERGENCY_ROLES: AppRole[] = ["doctor", "nurse", "receptionist"];
 
 // Shared administration boundaries for route access, sidebar and user management.
 export const PLATFORM_ADMIN_PATHS = ["/dashboard", "/messages", "/admin/facilities", "/users", "/audit", "/sla", "/admin/errors", "/admin/access-reviews", "/admin/breaches", "/admin/consent", "/admin/soft-deleted", "/admin/portal-invitations"];
-export const FACILITY_OPERATION_PATHS = ["/dashboard", "/messages", "/facility/staff", "/department", "/inventory", "/store", "/procurement", "/tenders", "/orders/stock-requests", "/audit-inventory", "/service-catalog", "/lab-templates", "/instruments", "/completed", "/audit", "/sla", "/admin-kpi", "/admin/access-reviews", "/admin/breaches", "/admin/consent", "/admin/soft-deleted", "/admin/portal-invitations"];
+export const FACILITY_OPERATION_PATHS = ["/dashboard", "/messages", "/facility/staff", "/department", "/inventory", "/store", "/procurement", "/tenders", "/orders/stock-requests", "/audit-inventory", "/beds", "/nursing-station", "/ward-analytics", "/service-catalog", "/lab-templates", "/instruments", "/completed", "/audit", "/sla", "/admin-kpi", "/admin/access-reviews", "/admin/breaches", "/admin/consent", "/admin/soft-deleted", "/admin/portal-invitations"];
 export const ADMIN_ACCOUNT_ROLES: AppRole[] = ["superadmin", "admin", "facility_admin"];
 const HR_MANAGEMENT_PATHS = new Set(["/hr/admin", "/leave-inbox", "/roster"]);
 const PERSONAL_STAFF_PATHS = new Set(["/hr/me", "/hr/leave", "/hr/payslips", "/hr/documents", "/requests", "/attendance", "/announcements"]);

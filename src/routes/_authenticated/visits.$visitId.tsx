@@ -250,10 +250,19 @@ function VisitDetail() {
         visit_id: visitId, procedure_name: procForm.procedure_name.trim(), notes: procForm.notes || null, ordered_by: user!.id,
       } as never);
       if (error) throw error;
+      // Nurse Station reads the procedure queue, so the order must enter it immediately.
+      const { data: waiting } = await supabase.from("visit_queue" as never).select("id")
+        .eq("visit_id", visitId).eq("queue_type", "procedure").is("served_at", null).limit(1);
+      if (!((waiting as unknown as { id: string }[] | null) ?? []).length) {
+        const { error: qErr } = await supabase.from("visit_queue" as never).insert({
+          visit_id: visitId, queue_type: "procedure", notes: `Procedure: ${procForm.procedure_name.trim()}`,
+        } as never);
+        if (qErr) throw new Error(`Procedure saved, but it could not be sent to the nursing queue: ${qErr.message}`);
+      }
     },
     onSuccess: async () => {
       await supabase.from("visits" as never).update({ current_stage: "procedure_ordered" } as never).eq("id", visitId);
-      setProcForm({ procedure_name: "", notes: "" }); qc.invalidateQueries({ queryKey: ["procedure-orders-v", visitId] }); qc.invalidateQueries({ queryKey: ["visit", visitId] }); toast.success("Procedure routed to nursing");
+      setProcForm({ procedure_name: "", notes: "" }); qc.invalidateQueries({ queryKey: ["procedure-orders-v", visitId] }); qc.invalidateQueries({ queryKey: ["visit", visitId] }); qc.invalidateQueries({ queryKey: ["queue"] }); toast.success("Procedure routed to nursing");
     },
     onError: (e: Error) => toast.error(e.message),
   });

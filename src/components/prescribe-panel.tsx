@@ -6,9 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
+import { buildChronicEnrollment } from "@/lib/chronic/chronic-enrollment";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useOfflineMutation } from "@/lib/offline/use-offline";
+import type { Op } from "@/lib/offline/outbox";
 import { RxNormAutocomplete } from "@/components/rxnorm-autocomplete";
 import { CatalogSearch, type CatalogItem } from "@/components/catalog-search";
 import { runMedicationPrescribe, ageFromDob, type CdsCard } from "@/lib/cds/cds-hooks-runner";
@@ -42,6 +45,8 @@ export function PrescribePanel({ compact = false }: { compact?: boolean }) {
   const [form, setForm] = useState({ dose: "", frequency: "", duration: "", instructions: "" });
   const [formFilter, setFormFilter] = useState<string>("all");
   const [source, setSource] = useState<"rxnorm" | "local">("rxnorm");
+  const CHRONIC_EMPTY = { enabled: false, condition: "", refills: "5", threshold: "7", quantity: "" };
+  const [chronic, setChronic] = useState(CHRONIC_EMPTY);
 
   const visits = useQuery({
     queryKey: ["prescribe-visits"],
@@ -144,20 +149,33 @@ export function PrescribePanel({ compact = false }: { compact?: boolean }) {
       ? `\n[CDS alerts acknowledged: ${cards.map((c) => c.summary).join("; ")}]` +
         (ov ? `\n[Signed override by ${authUser?.email ?? "prescriber"} at ${new Date().toISOString()} · ${ov.rationaleCode}: ${ov.rationaleText}]` : "")
       : "";
-    return [{ kind: "insert", table: "prescriptions", values: {
+    const dose = form.dose || selected.default_dose;
+    const frequency = form.frequency || selected.default_frequency;
+    const ops: Op[] = [{ kind: "insert", table: "prescriptions", values: {
       id: crypto.randomUUID(),
       visit_id: selectedVisit.id,
       medication: selected.drug_name,
-      dose: form.dose || selected.default_dose,
-      frequency: form.frequency || selected.default_frequency,
+      dose,
+      frequency,
       duration: form.duration || selected.default_duration,
-      instructions: (form.instructions || selected.instructions || "") + (selected.rxcui ? `\n[RxCUI ${selected.rxcui}]` : "") + safetyNote,
+      instructions: (form.instructions || selected.instructions || "") + (selected.rxcui ? `\n[RxCUI ${selected.rxcui}]` : "") + safetyNote + (chronic.enabled ? "\n[Chronic care regimen — refills via pharmacy]" : ""),
       created_by: user?.id ?? null,
     } }];
+    if (chronic.enabled) {
+      ops.push({ kind: "insert", table: "chronic_medications", values: buildChronicEnrollment({
+        id: crypto.randomUUID(), patientId: selectedVisit.patient_id, visitId: selectedVisit.id, prescriberId: user?.id ?? null,
+        medication: selected.drug_name, dose: dose ?? null, frequency: frequency ?? null, condition: chronic.condition,
+        refillsAllowed: chronic.refills, refillThresholdDays: chronic.threshold, quantity: chronic.quantity,
+        startDate: new Date().toISOString().slice(0, 10),
+      }) });
+    }
+    return ops;
   }, {
     onSuccess: (r) => {
-      if (!r.queued) toast.success(`Added ${selected?.drug_name} to med order`);
+      if (!r.queued) toast.success(chronic.enabled ? `Added ${selected?.drug_name} and enrolled it in chronic care` : `Added ${selected?.drug_name} to med order`);
       setSelected(null);
+      setChronic(CHRONIC_EMPTY);
+      qc.invalidateQueries({ queryKey: ["chronic-meds"] });
       setForm({ dose: "", frequency: "", duration: "", instructions: "" });
       qc.invalidateQueries({ queryKey: ["pharm-rx"] });
       qc.invalidateQueries({ queryKey: ["prescribe-active-meds"] });
@@ -246,6 +264,21 @@ export function PrescribePanel({ compact = false }: { compact?: boolean }) {
                 <div><Label className="text-[11px]">Frequency</Label><Input value={form.frequency} onChange={(e) => setForm({ ...form, frequency: e.target.value })} placeholder={selected.default_frequency ?? "e.g. TDS"} /></div>
                 <div className="col-span-2"><Label className="text-[11px]">Duration</Label><Input value={form.duration} onChange={(e) => setForm({ ...form, duration: e.target.value })} placeholder={selected.default_duration ?? "e.g. 5 days"} /></div>
                 <div className="col-span-2"><Label className="text-[11px]">Instructions</Label><Textarea rows={2} value={form.instructions} onChange={(e) => setForm({ ...form, instructions: e.target.value })} placeholder="e.g. After meals" /></div>
+              </div>
+              <div className="space-y-2 rounded border bg-muted/30 p-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="rx-chronic" className="text-xs font-medium">Chronic care regimen</Label>
+                  <Switch id="rx-chronic" checked={chronic.enabled} onCheckedChange={(v) => setChronic({ ...chronic, enabled: v })} />
+                </div>
+                <p className="text-[11px] text-muted-foreground">Enrols this medication for repeat refills. The patient can request refills and pharmacy bills each one when dispensed.</p>
+                {chronic.enabled && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="col-span-2"><Label htmlFor="rx-chronic-condition" className="text-[11px]">Condition</Label><Input id="rx-chronic-condition" value={chronic.condition} onChange={(e) => setChronic({ ...chronic, condition: e.target.value })} placeholder="e.g. Type 2 diabetes, hypertension" /></div>
+                    <div><Label htmlFor="rx-chronic-refills" className="text-[11px]">Refills allowed</Label><Input id="rx-chronic-refills" type="number" min={0} value={chronic.refills} onChange={(e) => setChronic({ ...chronic, refills: e.target.value })} /></div>
+                    <div><Label htmlFor="rx-chronic-qty" className="text-[11px]">Quantity per refill</Label><Input id="rx-chronic-qty" type="number" min={1} value={chronic.quantity} onChange={(e) => setChronic({ ...chronic, quantity: e.target.value })} placeholder="e.g. 30" /></div>
+                    <div className="col-span-2"><Label htmlFor="rx-chronic-threshold" className="text-[11px]">Remind to refill (days before running out)</Label><Input id="rx-chronic-threshold" type="number" min={1} value={chronic.threshold} onChange={(e) => setChronic({ ...chronic, threshold: e.target.value })} /></div>
+                  </div>
+                )}
               </div>
               <div className="flex gap-2">
                 <Button className="flex-1" variant={blocking ? "destructive" : "default"}
