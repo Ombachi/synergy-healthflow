@@ -213,7 +213,7 @@ export function mapObservation(o: ObservationRow): FhirResource {
   const loinc = lookupLoinc(o.parameter_name) ?? lookupLoinc(o.test_name);
   const numeric =
     o.value_text && !Number.isNaN(parseFloat(o.value_text)) ? parseFloat(o.value_text) : null;
-  const interp = INTERPRETATION[(o.abnormal_flag ?? "").toLowerCase()];
+  const interp = INTERPRETATION[String(o.abnormal_flag ?? "").toLowerCase()];
   return clean({
     resourceType: "Observation",
     id: o.id,

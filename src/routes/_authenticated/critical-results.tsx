@@ -137,8 +137,8 @@ function CriticalResults() {
       const p = patientOf(a.patient_id);
       return (
         a.parameter_name.toLowerCase().includes(q) ||
-        (p?.full_name ?? "").toLowerCase().includes(q) ||
-        (p?.medical_record_number ?? "").toLowerCase().includes(q) ||
+        String(p?.full_name ?? "").toLowerCase().includes(q) ||
+        String(p?.medical_record_number ?? "").toLowerCase().includes(q) ||
         testOf(a.order_id).toLowerCase().includes(q)
       );
     });

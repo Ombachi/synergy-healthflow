@@ -1,6 +1,6 @@
 import { centsFromInput, validateCollection } from "@/lib/finance-rules";
 import { useFacility } from "@/components/facility-context";
-import { operationalScope } from "@/lib/facility-scope";
+import { operationalScope, facilityOrLegacyFilter } from "@/lib/facility-scope";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -54,7 +54,7 @@ function BillingPage() {
     queryFn: async () => {
       if (searching) {
         const like = `%${term}%`;
-        const { data: pts } = await supabase.from("patients" as never).select("id").eq("facility_id", facilityId)
+        const { data: pts } = await supabase.from("patients" as never).select("id").or(facilityOrLegacyFilter(facilityId))
           .or(`full_name.ilike.${like},medical_record_number.ilike.${like}`).limit(50);
         const pids = ((pts as unknown as { id: string }[]) ?? []).map((p) => p.id);
         if (!pids.length) return [];
@@ -99,7 +99,7 @@ function BillingPage() {
   const visits = useQuery({
     queryKey: ["bill-visits", facilityId],
     queryFn: async () => {
-      const { data, error } = await supabase.from("visits" as never).select("id, assigned_doctor_id, current_stage").eq("facility_id", facilityId);
+      const { data, error } = await supabase.from("visits" as never).select("id, assigned_doctor_id, current_stage").or(facilityOrLegacyFilter(facilityId));
       if (error) throw error;
       return (data as unknown as Visit[]) ?? [];
     },
@@ -481,6 +481,8 @@ function InvoiceDocumentDialog({
   onIssue: () => void;
   onTakePayment: () => void;
 }) {
+  const { activeFacility } = useFacility();
+  const facilityName = activeFacility.name || "Litu Diagnostics";
   const subtotal = items.reduce((s, i) => s + i.amount_cents, 0);
   const paid = payments.reduce((s, p) => s + p.amount_cents, 0);
   const balance = invoice.total_cents - paid;
@@ -523,7 +525,7 @@ function InvoiceDocumentDialog({
         <div className="space-y-5 rounded-md border bg-background p-6 text-sm print:border-0 print:p-0">
           <div className="flex items-start justify-between gap-4 border-b pb-4">
             <div>
-              <div className="text-lg font-semibold">Litu Vault Hospital</div>
+              <div className="text-lg font-semibold">{facilityName}</div>
               <div className="text-xs text-muted-foreground capitalize">{encounter} tax invoice</div>
             </div>
             <div className="text-right text-xs">
@@ -615,7 +617,7 @@ function InvoiceDocumentDialog({
           )}
 
           <div className="border-t pt-3 text-center text-xs text-muted-foreground">
-            Thank you for choosing Litu Vault Hospital. This is a computer-generated invoice.
+            Thank you for choosing {facilityName}. This is a computer-generated invoice.
           </div>
         </div>
 

@@ -109,7 +109,7 @@ function VehiclesTab() {
     const t = q.trim().toLowerCase();
     return vehicles.filter((v) =>
       !t || [v.registration, v.vehicle_type, v.make, v.model, v.base_location]
-        .some((f) => (f ?? "").toLowerCase().includes(t)));
+        .some((f) => String(f ?? "").toLowerCase().includes(t)));
   }, [vehicles, q]);
   const pager = usePager(rows, 15);
 
@@ -286,7 +286,7 @@ function EquipmentTab() {
   const reg = (id: string) => vehicles.find((v) => v.id === id)?.registration ?? "—";
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return equipment.filter((e) => !t || e.equipment_code.toLowerCase().includes(t) || reg(e.vehicle_id).toLowerCase().includes(t));
+    return equipment.filter((e) => !t || String(e.equipment_code ?? "").toLowerCase().includes(t) || String(reg(e.vehicle_id) ?? "").toLowerCase().includes(t));
   }, [equipment, q, vehicles]);
   const pager = usePager(rows, 15);
 
@@ -364,7 +364,7 @@ function DocumentsTab() {
   const reg = (id: string) => vehicles.find((v) => v.id === id)?.registration ?? "—";
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return docs.filter((d) => !t || d.doc_type.toLowerCase().includes(t) || reg(d.vehicle_id).toLowerCase().includes(t));
+    return docs.filter((d) => !t || String(d.doc_type ?? "").toLowerCase().includes(t) || String(reg(d.vehicle_id) ?? "").toLowerCase().includes(t));
   }, [docs, q, vehicles]);
   const expiring = rows.filter((d) => {
     const n = daysUntil(d.expires_on);
@@ -501,7 +501,7 @@ function MaintenanceTab() {
   const reg = (id: string) => vehicles.find((v) => v.id === id)?.registration ?? "—";
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return logs.filter((l) => !t || l.kind.toLowerCase().includes(t) || reg(l.vehicle_id).toLowerCase().includes(t));
+    return logs.filter((l) => !t || String(l.kind ?? "").toLowerCase().includes(t) || String(reg(l.vehicle_id) ?? "").toLowerCase().includes(t));
   }, [logs, q, vehicles]);
   const pager = usePager(rows, 15);
 
@@ -609,7 +609,7 @@ function DriversTab() {
   });
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return drivers.filter((d) => !t || d.full_name.toLowerCase().includes(t) || (d.licence_number ?? "").toLowerCase().includes(t));
+    return drivers.filter((d) => !t || String(d.full_name ?? "").toLowerCase().includes(t) || String(d.licence_number ?? "").toLowerCase().includes(t));
   }, [drivers, q]);
   const pager = usePager(rows, 15);
 
@@ -779,7 +779,7 @@ function PricingTab() {
   const [q, setQ] = useState("");
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return rules.filter((r) => !t || r.label.toLowerCase().includes(t) || r.service_type.includes(t));
+    return rules.filter((r) => !t || String(r.label ?? "").toLowerCase().includes(t) || String(r.service_type ?? "").toLowerCase().includes(t));
   }, [rules, q]);
 
   return (

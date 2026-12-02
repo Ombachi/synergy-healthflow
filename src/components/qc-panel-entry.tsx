@@ -73,11 +73,11 @@ export function QcPanelEntry({ instrumentId, section, canWrite, panelCodes, prof
       const configured = all.filter((p) => codes.includes(p.code));
       if (configured.length) return configured;
     }
-    const mine = all.filter((p) => p.section.toLowerCase() === section.toLowerCase());
+    const mine = all.filter((p) => String(p.section ?? "").toLowerCase() === String(section ?? "").toLowerCase());
     return mine.length ? mine : all;
   }, [panels.data, section, panelCodes]);
 
-  const profileLevels = PROFILE_LEVELS[(profile ?? "").toLowerCase()] ?? null;
+  const profileLevels = PROFILE_LEVELS[String(profile ?? "").toLowerCase()] ?? null;
   const panel = available.find((p) => p.id === panelId) ?? null;
   const levels: string[] = profileLevels ?? panel?.levels ?? ["low", "normal", "high"];
 

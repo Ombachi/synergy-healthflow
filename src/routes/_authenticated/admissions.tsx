@@ -1,5 +1,5 @@
 import { useFacility } from "@/components/facility-context";
-import { operationalScope } from "@/lib/facility-scope";
+import { operationalScope, facilityOrLegacyFilter } from "@/lib/facility-scope";
 import { createFileRoute } from "@tanstack/react-router";
 import { Pager, usePager } from "@/components/pager";
 import { useState } from "react";
@@ -79,7 +79,7 @@ function AdmissionsPage() {
     queryKey: ["patient-search", facilityId, search],
     enabled: search.trim().length >= 2,
     queryFn: async () => {
-      const { data } = await supabase.from("patients" as never).select("id, full_name, medical_record_number").eq("facility_id", facilityId)
+      const { data } = await supabase.from("patients" as never).select("id, full_name, medical_record_number").or(facilityOrLegacyFilter(facilityId))
         .or(`full_name.ilike.%${search}%,medical_record_number.ilike.%${search}%`).limit(10);
 
   return (data as unknown as { id: string; full_name: string; medical_record_number: string | null }[]) ?? [];

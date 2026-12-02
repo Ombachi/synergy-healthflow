@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { ORG_NAME } from "@/lib/pdf-brand";
 import { Pager, usePager } from "@/components/pager";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -169,7 +170,7 @@ function ImmunizationModule() {
         manufacturer: form.manufacturer || v?.manufacturer || null,
         vaccinator_id: user?.id ?? null,
         vaccinator_name: profile?.full_name ?? null,
-        facility: form.facility || "Litu Vault Hospital",
+        facility: form.facility || ORG_NAME,
         immediate_reaction: form.immediate_reaction || null,
         comments: form.comments || null,
       } as never);
@@ -209,7 +210,7 @@ function ImmunizationModule() {
   const filteredPatients = (patients.data ?? []).filter((p) => {
     if (!search.trim()) return true;
     const q = search.toLowerCase();
-    return p.full_name.toLowerCase().includes(q) || (p.medical_record_number ?? "").toLowerCase().includes(q);
+    return p.full_name.toLowerCase().includes(q) || String(p.medical_record_number ?? "").toLowerCase().includes(q);
   });
   const pager = usePager(filteredPatients, 20);
 
@@ -426,7 +427,7 @@ function ImmunizationModule() {
               </div>
               <div>
                 <Label>Facility</Label>
-                <Input value={form.facility ?? "Litu Vault Hospital"} onChange={(e) => setForm({ ...form, facility: e.target.value })} />
+                <Input value={form.facility ?? ORG_NAME} onChange={(e) => setForm({ ...form, facility: e.target.value })} />
               </div>
             </div>
             <div>

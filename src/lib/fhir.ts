@@ -49,7 +49,7 @@ export function toFhirObservation(
 ): FhirResource {
   const numeric = p.value_text && !Number.isNaN(parseFloat(p.value_text)) ? parseFloat(p.value_text) : null;
   const interp = (() => {
-    switch ((p.abnormal_flag ?? "").toLowerCase()) {
+    switch (String(p.abnormal_flag ?? "").toLowerCase()) {
       case "high": return { code: "H", display: "High" };
       case "low": return { code: "L", display: "Low" };
       case "critical high": return { code: "HH", display: "Critical high" };

@@ -89,7 +89,7 @@ export function DispatchBoard() {
     return live
       .filter((r) => serviceFilter === "all" || r.service_type === serviceFilter)
       .filter((r) => !needle || [r.request_code, r.pickup_label, r.destination_label, r.requester_name]
-        .some((v) => (v ?? "").toLowerCase().includes(needle)));
+        .some((v) => String(v ?? "").toLowerCase().includes(needle)));
   }, [live, serviceFilter, q]);
 
   const today = new Date().toISOString().slice(0, 10);

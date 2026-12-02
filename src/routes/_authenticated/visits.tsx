@@ -26,6 +26,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { Pager, usePager } from "@/components/pager";
 import { useFacility } from "@/components/facility-context";
+import { facilityOrLegacyFilter } from "@/lib/facility-filter";
 import { startOfTodayISO, isSearching } from "@/lib/today-scope";
 
 export const Route = createFileRoute("/_authenticated/visits")({
@@ -77,7 +78,7 @@ function Visits() {
       let query = supabase
         .from("visits" as never)
         .select("id, patient_id, status, reason, chief_complaint, triage_level, opened_at, closed_at")
-        .eq("facility_id", activeFacility.id)
+        .or(facilityOrLegacyFilter(activeFacility.id))
         .order("opened_at", { ascending: false });
       if (isSearching(search)) {
         const like = `%${search.trim()}%`;
@@ -99,7 +100,7 @@ function Visits() {
       const { data, error } = await supabase
         .from("patients" as never)
         .select("id, full_name, medical_record_number")
-        .eq("facility_id", activeFacility.id)
+        .or(facilityOrLegacyFilter(activeFacility.id))
         .order("full_name");
       if (error) throw error;
       return (data as unknown as PatientOpt[]) ?? [];
@@ -116,8 +117,8 @@ function Visits() {
     return (
       patientName(v.patient_id).toLowerCase().includes(q) ||
       patientMrn(v.patient_id).toLowerCase().includes(q) ||
-      (v.reason ?? "").toLowerCase().includes(q) ||
-      (v.chief_complaint ?? "").toLowerCase().includes(q)
+      String(v.reason ?? "").toLowerCase().includes(q) ||
+      String(v.chief_complaint ?? "").toLowerCase().includes(q)
     );
   });
 

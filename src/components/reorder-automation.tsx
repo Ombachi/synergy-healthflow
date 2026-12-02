@@ -54,7 +54,7 @@ export function ReorderAutomation() {
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (suggestions.data ?? []).filter(
-      (r) => !q || r.name.toLowerCase().includes(q) || (r.sku ?? "").toLowerCase().includes(q) || (r.category ?? "").toLowerCase().includes(q),
+      (r) => !q || r.name.toLowerCase().includes(q) || String(r.sku ?? "").toLowerCase().includes(q) || String(r.category ?? "").toLowerCase().includes(q),
     );
   }, [suggestions.data, search]);
   const pager = usePager(rows, 15);

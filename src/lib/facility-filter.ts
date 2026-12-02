@@ -18,3 +18,8 @@ export function isActiveAdmission(row: { status: string | null; discharged_at: s
 export function admissionFacilityFilter(facilityId: string): string {
   return `facility_id.eq.${requireFacilityId(facilityId)},and(facility_id.is.null,scope_patient.not.is.null)`;
 }
+
+/** Legacy rows imported before branch scoping have no facility yet; they stay visible until backfilled. */
+export function facilityOrLegacyFilter(facilityId: string): string {
+  return `facility_id.eq.${requireFacilityId(facilityId)},facility_id.is.null`;
+}

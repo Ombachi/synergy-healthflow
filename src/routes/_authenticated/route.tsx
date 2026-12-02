@@ -68,7 +68,7 @@ const GROUPS: Group[] = [
       { title: "Patient directory", url: "/patients", icon: User, dept: "reception" },
       { title: "Nursing triage", url: stub("nursing-triage"), icon: HeartPulse },
       { title: "Immunization", url: "/immunization", icon: Syringe },
-      { title: "Consultation", url: "/visits", icon: ClipboardList, hideForAdmin: true },
+      { title: "Consultation", url: "/visits", icon: ClipboardList },
       { title: "My health", url: "/me", icon: Stethoscope, hideForAdmin: true },
       { title: "My vaccines", url: "/my-vaccines", icon: Syringe, hideForAdmin: true },
       { title: "Procedures", url: stub("outpatient-procedures"), icon: Bandage },
@@ -78,6 +78,14 @@ const GROUPS: Group[] = [
       { title: "Billing", url: "/billing", icon: Receipt, dept: "billing" },
       { title: "Insurance", url: "/insurance", icon: Shield, dept: "insurance" },
       { title: "Visit history", url: stub("visit-history"), icon: FileText },
+    ],
+  },
+  {
+    key: "diagnostics", label: "Diagnostics & pharmacy", icon: FlaskConical,
+    items: [
+      { title: "Laboratory", url: "/lab", icon: FlaskConical },
+      { title: "Radiology", url: "/radiology", icon: ScanLine },
+      { title: "Pharmacy", url: "/pharmacy", icon: Pill },
     ],
   },
   {

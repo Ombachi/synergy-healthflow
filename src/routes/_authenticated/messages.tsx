@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { formatRoleLabel, isImageAttachment } from "@/lib/message-display";
 
 export const Route = createFileRoute("/_authenticated/messages")({  head: () => ({ meta: [{ title: "Messages — Litu Vault" }, { name: "description", content: "Messages workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Messages — Litu Vault" }, { property: "og:description", content: "Messages workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 component: Messages });
@@ -54,6 +55,28 @@ function Messages() {
   const directory = useQuery({ queryKey: ["directory"], queryFn: async () => {
     const { data, error } = await supabase.rpc("list_messageable_users" as never);
     if (error) throw error; return (data as unknown as Directory[]) ?? [];
+  }});
+
+  // Sender names: the messaging directory first, then profiles for anyone outside it.
+  const senderIds = Array.from(new Set((messages.data ?? []).map((m) => m.sender_id))).sort();
+  const senderProfiles = useQuery({ queryKey: ["msg-senders", senderIds.join(",")], enabled: senderIds.length > 0, queryFn: async () => {
+    const { data, error } = await supabase.from("profiles" as never).select("id, full_name").in("id", senderIds as never);
+    if (error) throw error; return (data as unknown as { id: string; full_name: string | null }[]) ?? [];
+  }});
+  const senderOf = (id: string) => {
+    const entry = directory.data?.find((d) => d.id === id);
+    const name = entry?.full_name ?? senderProfiles.data?.find((p) => p.id === id)?.full_name ?? (id === user?.id ? "You" : "Staff member");
+    return { name: id === user?.id ? "You" : name, role: formatRoleLabel(entry?.role) };
+  };
+
+  // Short-lived signed links for inline image previews (private bucket).
+  const imagePaths = (attachments.data ?? []).filter(isImageAttachment).map((a) => a.file_path).sort();
+  const thumbs = useQuery({ queryKey: ["att-thumbs", imagePaths.join(",")], enabled: imagePaths.length > 0, staleTime: 30 * 60 * 1000, queryFn: async () => {
+    const { data, error } = await supabase.storage.from("message-attachments").createSignedUrls(imagePaths, 3600);
+    if (error) throw error;
+    const map: Record<string, string> = {};
+    for (const row of data ?? []) if (row.path && row.signedUrl) map[row.path] = row.signedUrl;
+    return map;
   }});
 
   useEffect(() => {
@@ -167,15 +190,27 @@ function Messages() {
                 const mine = m.sender_id === user?.id;
                 return (
                   <div key={m.id} className={`max-w-[75%] rounded-lg px-3 py-2 text-sm ${mine ? "ml-auto bg-primary text-primary-foreground" : "bg-muted"}`}>
-                    {m.body && <div>{m.body}</div>}
-                    {atts.map((a) => (
+                    {(() => { const who = senderOf(m.sender_id); return (
+                      <div className={`mb-0.5 text-[11px] font-semibold ${mine ? "text-primary-foreground/80" : "text-foreground/80"}`}>
+                        {who.name}{who.role && <span className="font-normal opacity-80"> · {who.role}</span>}
+                      </div>
+                    ); })()}
+                    {m.body && <div className="whitespace-pre-wrap break-words">{m.body}</div>}
+                    {atts.map((a) => {
+                      const thumb = isImageAttachment(a) ? thumbs.data?.[a.file_path] : undefined;
+                      return thumb ? (
+                        <button key={a.id} type="button" onClick={() => downloadAttachment(a)} className="mt-2 block overflow-hidden rounded border border-border/50" title={`Open ${a.file_name}`}>
+                          <img src={thumb} alt={a.file_name} loading="lazy" className="max-h-48 max-w-[240px] object-cover" />
+                        </button>
+                      ) : (
                       <button key={a.id} onClick={() => downloadAttachment(a)}
                         className={`mt-2 flex items-center gap-2 rounded border px-2 py-1 text-xs ${mine ? "border-primary-foreground/30 hover:bg-primary-foreground/10" : "border-border hover:bg-background"}`}>
-                        {a.mime_type?.startsWith("image/") ? <ImageIcon className="h-3.5 w-3.5" /> : <FileText className="h-3.5 w-3.5" />}
+                        {isImageAttachment(a) ? <ImageIcon className="h-3.5 w-3.5" /> : <FileText className="h-3.5 w-3.5" />}
                         <span className="truncate max-w-[200px]">{a.file_name}</span>
                         <span className="opacity-70">{a.size_bytes ? `${Math.round(a.size_bytes/1024)}KB` : ""}</span>
                       </button>
-                    ))}
+                      );
+                    })}
                     <div className="mt-1 text-[10px] opacity-70">{new Date(m.created_at).toLocaleTimeString("en-GB")}</div>
                   </div>
                 );

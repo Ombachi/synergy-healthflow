@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Pager, usePager } from "@/components/pager";
 import { useMemo, useState, type ReactNode } from "react";
+import { buildLogPayload, initialLogValues, type LogField } from "@/lib/instrument-log-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -48,8 +49,7 @@ interface Instrument {
 const d = (s: string | null | undefined) => (s ? new Date(s).toLocaleDateString("en-GB") : "—");
 const dt = (s: string | null | undefined) => (s ? new Date(s).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }) : "—");
 
-type FieldType = "text" | "number" | "date" | "datetime" | "textarea" | "select";
-interface Field { key: string; label: string; type: FieldType; options?: string[]; default?: string | number }
+type Field = LogField;
 
 const SECTIONS = ["Hematology", "Chemistry", "Immunology", "Microbiology", "Coagulation", "Histopathology", "Radiography", "Ultrasound", "CT", "MRI"];
 const STATUSES = ["active", "maintenance", "down", "retired"];
@@ -278,12 +278,7 @@ function LogSection<T extends { id: string }>({
 
   const create = useMutation({
     mutationFn: async () => {
-      const payload: Record<string, unknown> = { instrument_id: instrumentId };
-      for (const f of fields) {
-        const raw = form[f.key];
-        if (raw === undefined || raw === "") { payload[f.key] = f.default ?? null; continue; }
-        payload[f.key] = f.type === "number" ? Number(raw) : raw;
-      }
+      const payload: Record<string, unknown> = { instrument_id: instrumentId, ...buildLogPayload(fields, form) };
       const { error } = await supabase.from(table as never).insert(payload as never);
       if (error) throw error;
     },
@@ -304,7 +299,7 @@ function LogSection<T extends { id: string }>({
     <div className="space-y-3">
       {canWrite && (
         <div className="flex justify-end">
-          <Button size="sm" variant="outline" onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> Add entry</Button>
+          <Button size="sm" variant="outline" onClick={() => { setForm(initialLogValues(fields)); setOpen(true); }}><Plus className="h-4 w-4" /> Add entry</Button>
         </div>
       )}
       <div className="overflow-x-auto rounded-lg border bg-card">
@@ -470,7 +465,7 @@ function InstrumentWorkspace({ inst, canWrite }: { inst: Instrument; canWrite: b
             table="instrument_qc_runs" instrumentId={inst.id} canWrite={canWrite} orderBy="run_at"
             empty="No QC runs recorded."
             fields={[
-              { key: "run_at", label: "Run at", type: "datetime" },
+              { key: "run_at", label: "Run at", type: "datetime", defaultNow: true },
               { key: "analyte", label: "Analyte", type: "text" },
               { key: "qc_level", label: "QC level", type: "select", options: ["Level 1", "Level 2", "Level 3"] },
               { key: "lot_number", label: "Control lot", type: "text" },
@@ -517,7 +512,7 @@ function InstrumentWorkspace({ inst, canWrite }: { inst: Instrument; canWrite: b
             table="instrument_calibrations" instrumentId={inst.id} canWrite={canWrite} orderBy="calibrated_at"
             empty="No calibration records."
             fields={[
-              { key: "calibrated_at", label: "Calibrated at", type: "datetime" },
+              { key: "calibrated_at", label: "Calibrated at", type: "datetime", defaultNow: true },
               { key: "analyte", label: "Analyte / channel", type: "text" },
               { key: "method", label: "Method", type: "text" },
               { key: "calibrator_lot", label: "Calibrator lot", type: "text" },
@@ -541,9 +536,9 @@ function InstrumentWorkspace({ inst, canWrite }: { inst: Instrument; canWrite: b
             table="instrument_maintenance" instrumentId={inst.id} canWrite={canWrite} orderBy="performed_at"
             empty="No maintenance recorded."
             fields={[
-              { key: "performed_at", label: "Performed at", type: "datetime" },
+              { key: "performed_at", label: "Performed at", type: "datetime", defaultNow: true },
               { key: "task_type", label: "Task type", type: "select", options: ["daily", "weekly", "monthly", "quarterly", "adhoc"] },
-              { key: "description", label: "Task", type: "text" },
+              { key: "description", label: "Task", type: "text", default: "Routine maintenance" },
               { key: "outcome", label: "Outcome", type: "text" },
               { key: "next_due", label: "Next due", type: "date" },
             ]}
@@ -562,11 +557,11 @@ function InstrumentWorkspace({ inst, canWrite }: { inst: Instrument; canWrite: b
             table="instrument_reagents" instrumentId={inst.id} canWrite={canWrite} orderBy="created_at"
             empty="No reagents or consumables registered."
             fields={[
-              { key: "name", label: "Reagent / consumable", type: "text" },
+              { key: "name", label: "Reagent / consumable", type: "text", required: true },
               { key: "lot_number", label: "Lot number", type: "text" },
-              { key: "quantity", label: "Quantity", type: "number" },
+              { key: "quantity", label: "Quantity", type: "number", default: 1 },
               { key: "unit", label: "Unit", type: "text" },
-              { key: "received_on", label: "Received on", type: "date" },
+              { key: "received_on", label: "Received on", type: "date", defaultNow: true },
               { key: "expiry_date", label: "Expiry", type: "date" },
               { key: "status", label: "Status", type: "select", options: ["in_use", "in_stock", "quarantined", "expired", "depleted"] },
             ]}
@@ -590,8 +585,8 @@ function InstrumentWorkspace({ inst, canWrite }: { inst: Instrument; canWrite: b
             table="instrument_temperature_logs" instrumentId={inst.id} canWrite={canWrite} orderBy="recorded_at"
             empty="No temperature readings logged."
             fields={[
-              { key: "recorded_at", label: "Recorded at", type: "datetime" },
-              { key: "temperature_c", label: "Temperature (°C)", type: "number" },
+              { key: "recorded_at", label: "Recorded at", type: "datetime", defaultNow: true },
+              { key: "temperature_c", label: "Temperature (°C)", type: "number", required: true },
               { key: "min_c", label: "Allowed min (°C)", type: "number" },
               { key: "max_c", label: "Allowed max (°C)", type: "number" },
               { key: "in_range", label: "In range", type: "select", options: ["true", "false"] },
@@ -612,9 +607,9 @@ function InstrumentWorkspace({ inst, canWrite }: { inst: Instrument; canWrite: b
             table="instrument_incidents" instrumentId={inst.id} canWrite={canWrite} orderBy="occurred_at"
             empty="No errors or downtime recorded."
             fields={[
-              { key: "occurred_at", label: "Occurred at", type: "datetime" },
+              { key: "occurred_at", label: "Occurred at", type: "datetime", defaultNow: true },
               { key: "error_code", label: "Error code", type: "text" },
-              { key: "description", label: "Description", type: "text" },
+              { key: "description", label: "Description", type: "text", required: true },
               { key: "severity", label: "Severity", type: "select", options: ["minor", "major", "critical"] },
               { key: "downtime_minutes", label: "Downtime (minutes)", type: "number" },
               { key: "resolved_at", label: "Resolved at", type: "datetime" },
@@ -636,11 +631,11 @@ function InstrumentWorkspace({ inst, canWrite }: { inst: Instrument; canWrite: b
             table="instrument_service_history" instrumentId={inst.id} canWrite={canWrite} orderBy="service_date"
             empty="No service visits recorded."
             fields={[
-              { key: "service_date", label: "Service date", type: "date" },
+              { key: "service_date", label: "Service date", type: "date", defaultNow: true },
               { key: "vendor", label: "Vendor", type: "text" },
               { key: "engineer", label: "Engineer", type: "text" },
               { key: "service_type", label: "Type", type: "select", options: ["preventive", "corrective", "installation", "validation"] },
-              { key: "cost_cents", label: "Cost (KES cents)", type: "number" },
+              { key: "cost_cents", label: "Cost (KES cents)", type: "number", default: 0 },
               { key: "report_ref", label: "Service report ref", type: "text" },
               { key: "next_service_due", label: "Next service due", type: "date" },
               { key: "notes", label: "Notes", type: "textarea" },

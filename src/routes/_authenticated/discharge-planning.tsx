@@ -1,3 +1,4 @@
+import { closeDoctorQueueForAdmission } from "@/lib/visit-queue";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -238,6 +239,7 @@ function DischargePage() {
         .update({ status: "discharged", discharged_at: new Date().toISOString(), discharged_by: user?.id } as never)
         .eq("id", selected);
       if (error) throw error;
+      await closeDoctorQueueForAdmission(selected, user?.id);
     },
     onSuccess: () => {
       window.localStorage.removeItem(clearanceKey(selected));

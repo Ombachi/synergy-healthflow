@@ -1,5 +1,5 @@
 import { useFacility } from "@/components/facility-context";
-import { operationalScope } from "@/lib/facility-scope";
+import { operationalScope, facilityOrLegacyFilter } from "@/lib/facility-scope";
 import { createFileRoute } from "@tanstack/react-router";
 import { Pager, usePager } from "@/components/pager";
 import { useState, useMemo } from "react";
@@ -46,7 +46,7 @@ function PharmacyPortal() {
   const rx = useQuery({ queryKey: ["pharm-rx", facilityId, searching ? term.toLowerCase() : "today"], queryFn: async () => {
     if (searching) {
       const like = `%${term}%`;
-      const { data: pts } = await supabase.from("patients" as never).select("id").eq("facility_id", facilityId)
+      const { data: pts } = await supabase.from("patients" as never).select("id").or(facilityOrLegacyFilter(facilityId))
         .or(`full_name.ilike.${like},medical_record_number.ilike.${like}`).limit(50);
       const pids = ((pts as unknown as { id: string }[]) ?? []).map((p) => p.id);
       let vids: string[] = [];
@@ -105,8 +105,8 @@ function PharmacyPortal() {
   /** Estimate dispense quantity from a text frequency like "TDS", "BD", "QID", "Q6H"
    * over the duration ("5 days", "1 week"). Fallback to 1 when it can't tell. */
   function estimateQty(rx: Rx): number {
-    const freq = (rx.frequency ?? "").toLowerCase();
-    const dur = (rx.duration ?? "").toLowerCase();
+    const freq = String(rx.frequency ?? "").toLowerCase();
+    const dur = String(rx.duration ?? "").toLowerCase();
     const perDay =
       /qid|q6h|4\s*times?/.test(freq) ? 4 :
       /tds|tid|8h|3\s*times?/.test(freq) ? 3 :

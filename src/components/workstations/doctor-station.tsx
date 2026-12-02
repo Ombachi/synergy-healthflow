@@ -5,9 +5,10 @@ import { Stethoscope, ChevronRight, Pill } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { WorkflowChip } from "@/components/workflow-chip";
+import { isVisitFinished } from "@/lib/visit-lifecycle";
 
 interface QueueEntry { id: string; visit_id: string; priority: number; entered_at: string }
-interface Visit { id: string; patient_id: string; current_stage: string | null; triage_level: string | null; chief_complaint: string | null; reason: string | null; assigned_doctor_id: string | null }
+interface Visit { id: string; patient_id: string; status: string | null; current_stage: string | null; triage_level: string | null; chief_complaint: string | null; reason: string | null; assigned_doctor_id: string | null }
 interface Patient { id: string; full_name: string; date_of_birth: string | null; gender: string | null; medical_record_number: string | null; allergies: string | null }
 interface VitalRow { visit_id: string; systolic_bp: number | null; diastolic_bp: number | null; heart_rate: number | null; temperature_c: number | null; oxygen_saturation: number | null; captured_at: string }
 interface LabOrder { id: string; visit_id: string; test_id: string; status: string }
@@ -52,7 +53,7 @@ export function DoctorStation() {
     enabled: ids.length > 0,
     queryFn: async () => {
       const { data, error } = await supabase.from("visits" as never)
-        .select("id, patient_id, current_stage, triage_level, chief_complaint, reason, assigned_doctor_id")
+        .select("id, patient_id, status, current_stage, triage_level, chief_complaint, reason, assigned_doctor_id")
         .in("id", ids as never);
       if (error) throw error;
       return (data as unknown as Visit[]) ?? [];
@@ -61,9 +62,7 @@ export function DoctorStation() {
 
   // Filter out patients assigned to other doctors, and any visits that are already closed/completed.
   const myVisits = (visits.data ?? []).filter((v) =>
-    (!v.assigned_doctor_id || v.assigned_doctor_id === user?.id) &&
-    v.current_stage !== "closed" &&
-    v.current_stage !== "completed",
+    (!v.assigned_doctor_id || v.assigned_doctor_id === user?.id) && !isVisitFinished(v),
   );
   const myQueueIds = new Set(myVisits.map((v) => v.id));
   const myQueue = (queue.data ?? []).filter((q) => myQueueIds.has(q.visit_id));

@@ -9,7 +9,7 @@ export interface DbInteractionRow {
 export type InteractionLevel = "contraindicated" | "major" | "moderate" | "minor";
 
 export function normalizeSeverity(s: string | null | undefined): InteractionLevel {
-  const v = (s ?? "").toLowerCase();
+  const v = String(s ?? "").toLowerCase();
   if (v.startsWith("contra")) return "contraindicated";
   if (v.startsWith("maj") || v === "severe" || v === "high") return "major";
   if (v.startsWith("mod") || v === "medium") return "moderate";

@@ -33,7 +33,7 @@ export function ProcedurePickerInline({
     const list = services.data ?? [];
     if (!needle) return list.slice(0, 30);
     return list.filter((s) =>
-      s.name.toLowerCase().includes(needle) || (s.code ?? "").toLowerCase().includes(needle),
+      s.name.toLowerCase().includes(needle) || String(s.code ?? "").toLowerCase().includes(needle),
     ).slice(0, 30);
   }, [services.data, q]);
 

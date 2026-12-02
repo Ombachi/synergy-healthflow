@@ -1,5 +1,5 @@
 import { useFacility } from "@/components/facility-context";
-import { operationalScope } from "@/lib/facility-scope";
+import { operationalScope, facilityOrLegacyFilter } from "@/lib/facility-scope";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -42,7 +42,7 @@ function RadPortal() {
     queryFn: async () => {
       if (searching) {
         const like = `%${term}%`;
-        const { data: pts } = await supabase.from("patients" as never).select("id").eq("facility_id", facilityId)
+        const { data: pts } = await supabase.from("patients" as never).select("id").or(facilityOrLegacyFilter(facilityId))
           .or(`full_name.ilike.${like},medical_record_number.ilike.${like}`).limit(50);
         const pids = ((pts as unknown as { id: string }[]) ?? []).map((p) => p.id);
         const ors = [`modality.ilike.${like}`, `body_part.ilike.${like}`];

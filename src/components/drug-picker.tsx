@@ -51,7 +51,7 @@ export function DrugPickerInline({
       .filter(
         (d) =>
           d.drug_name.toLowerCase().includes(needle) ||
-          (d.medication_class ?? "").toLowerCase().includes(needle),
+          String(d.medication_class ?? "").toLowerCase().includes(needle),
       )
       .slice(0, 30);
   }, [drugs.data, q]);

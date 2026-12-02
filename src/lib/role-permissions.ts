@@ -30,7 +30,9 @@ const EMERGENCY_ROLES: AppRole[] = ["doctor", "nurse", "receptionist"];
 
 // Shared administration boundaries for route access, sidebar and user management.
 export const PLATFORM_ADMIN_PATHS = ["/dashboard", "/messages", "/admin/facilities", "/users", "/audit", "/sla", "/admin/errors", "/admin/access-reviews", "/admin/breaches", "/admin/consent", "/admin/soft-deleted", "/admin/portal-invitations"];
-export const FACILITY_OPERATION_PATHS = ["/dashboard", "/messages", "/facility/staff", "/department", "/inventory", "/store", "/procurement", "/tenders", "/orders/stock-requests", "/audit-inventory", "/beds", "/nursing-station", "/ward-analytics", "/service-catalog", "/lab-templates", "/instruments", "/completed", "/audit", "/sla", "/admin-kpi", "/admin/access-reviews", "/admin/breaches", "/admin/consent", "/admin/soft-deleted", "/admin/portal-invitations"];
+export const FACILITY_OPERATION_PATHS = ["/dashboard", "/messages", "/facility/staff", "/department", "/inventory", "/store", "/procurement", "/tenders", "/orders/stock-requests", "/audit-inventory", "/beds", "/nursing-station", "/ward-analytics", "/service-catalog", "/lab-templates", "/instruments", "/completed", "/visits", "/my-inpatients", "/admissions", "/discharge-planning", "/billing", "/cash-reconciliation", "/credit-notes", "/lab", "/radiology", "/pharmacy", "/critical-results", "/audit", "/sla", "/admin-kpi", "/admin/access-reviews", "/admin/breaches", "/admin/consent", "/admin/soft-deleted", "/admin/portal-invitations"];
+// Facility Admin oversees every branch department, including encounter detail pages.
+const FACILITY_OPERATION_PREFIXES = ["/department/", "/visits/"];
 export const ADMIN_ACCOUNT_ROLES: AppRole[] = ["superadmin", "admin", "facility_admin"];
 const HR_MANAGEMENT_PATHS = new Set(["/hr/admin", "/leave-inbox", "/roster"]);
 const PERSONAL_STAFF_PATHS = new Set(["/hr/me", "/hr/leave", "/hr/payslips", "/hr/documents", "/requests", "/attendance", "/announcements"]);
@@ -231,7 +233,7 @@ export function canAccess(path: string, roles: AppRole[], modules?: Partial<Reco
     return (ROUTE_ROLES[path] ?? HR_MANAGEMENT_ROLES).some(role => HR_MANAGEMENT_ROLES.includes(role) && roles.includes(role));
   }
   if (roles.includes("facility_admin")) {
-    return FACILITY_OPERATION_PATHS.includes(path) || path.startsWith("/department/") || PERSONAL_STAFF_PATHS.has(path);
+    return FACILITY_OPERATION_PATHS.includes(path) || FACILITY_OPERATION_PREFIXES.some(prefix => path.startsWith(prefix)) || PERSONAL_STAFF_PATHS.has(path);
   }
   if (path === "/service-catalog" || path === "/lab-templates") return false;
   if (path === "/audit-inventory") return roles.includes("store_keeper");

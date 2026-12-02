@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import { strict as assert } from "node:assert";
-import { encounterFacilityFilter, requireFacilityId, isActiveAdmission, admissionFacilityFilter } from "./facility-filter";
+import { encounterFacilityFilter, requireFacilityId, isActiveAdmission, admissionFacilityFilter, facilityOrLegacyFilter } from "./facility-filter";
 import { canAccess } from "./role-permissions";
 
 describe("facility access", () => {
@@ -23,6 +23,11 @@ describe("facility access", () => {
     const id = "11111111-1111-4111-8111-111111111111";
     assert.equal(admissionFacilityFilter(id), `facility_id.eq.${id},and(facility_id.is.null,scope_patient.not.is.null)`);
     assert.throws(() => admissionFacilityFilter("fac-main"));
+  });
+  test("legacy records without a branch stay visible next to the active branch's records", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    assert.equal(facilityOrLegacyFilter(id), `facility_id.eq.${id},facility_id.is.null`);
+    assert.throws(() => facilityOrLegacyFilter("fac-main"));
   });
   test("disabled HAIMS is denied even to administrators", () => {
     assert.equal(canAccess("/haims", ["admin"], { inpatient_haims: false }), false);

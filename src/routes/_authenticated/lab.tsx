@@ -1,5 +1,5 @@
 import { useFacility } from "@/components/facility-context";
-import { operationalScope } from "@/lib/facility-scope";
+import { operationalScope, facilityOrLegacyFilter } from "@/lib/facility-scope";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -50,7 +50,7 @@ function LabPortal() {
   const orders = useQuery({ queryKey: ["lab-orders", facilityId, searching ? term.toLowerCase() : "today"], queryFn: async () => {
     if (searching) {
       const like = `%${term}%`;
-      const { data: pts } = await supabase.from("patients" as never).select("id").eq("facility_id", facilityId)
+      const { data: pts } = await supabase.from("patients" as never).select("id").or(facilityOrLegacyFilter(facilityId))
         .or(`full_name.ilike.${like},medical_record_number.ilike.${like}`).limit(50);
       const pids = ((pts as unknown as { id: string }[]) ?? []).map((p) => p.id);
       const { data: tst } = await supabase.from("lab_tests_catalog" as never).select("id").ilike("name", like).limit(50);
@@ -140,7 +140,7 @@ function LabPortal() {
   const filteredTemplate = useMemo(() => {
     const rows = template.data ?? [];
     if (rows.length === 0) return rows;
-    const pg = (selPatient.data?.gender ?? "").toLowerCase();
+    const pg = String(selPatient.data?.gender ?? "").toLowerCase();
     const dob = selPatient.data?.date_of_birth;
     const ageYears = dob ? (Date.now() - new Date(dob).getTime()) / (365.25 * 86400000) : null;
     const ageGroup = ageYears == null ? null : (ageYears < 12 ? "child" : "adult");

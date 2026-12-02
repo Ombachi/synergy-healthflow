@@ -1,3 +1,4 @@
+import { closeDoctorQueueForAdmission } from "@/lib/visit-queue";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -115,6 +116,7 @@ function BedsPage() {
     mutationFn: async (id: string) => {
       const { error } = await supabase.from("admissions" as never).update({ status:"discharged", discharged_at: new Date().toISOString(), discharged_by: user?.id } as never).eq("id", id);
       if (error) throw error;
+      await closeDoctorQueueForAdmission(id, user?.id);
     },
     onSuccess: () => { toast.success("Discharged"); qc.invalidateQueries({queryKey:["admissions"]}); qc.invalidateQueries({queryKey:["beds"]}); qc.invalidateQueries({queryKey:["inpatients"]}); },
     onError: (e: Error) => toast.error(e.message),

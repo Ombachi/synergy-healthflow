@@ -126,7 +126,7 @@ function ReferralsPage() {
     }
     if (!q) return base.slice(0, 25);
     return base.filter((p) =>
-      p.full_name.toLowerCase().includes(q) || (p.medical_record_number ?? "").toLowerCase().includes(q),
+      p.full_name.toLowerCase().includes(q) || String(p.medical_record_number ?? "").toLowerCase().includes(q),
     ).slice(0, 25);
   }, [patients.data, search, nurseScoped, myVisitPatients.data]);
 

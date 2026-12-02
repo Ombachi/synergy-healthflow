@@ -1,6 +1,6 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { drawBrandHeader, drawVerifyQR, siteOrigin } from "./pdf-brand";
+import { drawBrandHeader, drawVerifyQR, siteOrigin, ORG_NAME } from "./pdf-brand";
 
 export interface InvoiceLine {
   description: string;
@@ -129,7 +129,7 @@ export async function exportInvoicePDF(d: InvoiceData) {
   // Footer + verify QR
   const pageH = doc.internal.pageSize.getHeight();
   doc.setFontSize(8).setTextColor(120);
-  doc.text("Thank you for choosing Litu Vault Hospital. This is a computer-generated invoice.", 14, pageH - 12);
+  doc.text(`Thank you for choosing ${ORG_NAME}. This is a computer-generated invoice.`, 14, pageH - 12);
   await drawVerifyQR(doc, `${siteOrigin()}/verify/invoice/${d.id}`);
 
   doc.save(`${invNo}-${d.patient_name.replace(/\s+/g, "_")}.pdf`);

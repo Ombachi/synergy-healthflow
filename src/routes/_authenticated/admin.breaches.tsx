@@ -30,14 +30,15 @@ function hoursSince(iso: string) {
 }
 
 function BreachRegister() {
-  const { hasRole } = useAuth();
+  const { hasAnyRole } = useAuth();
   const qc = useQueryClient();
   const [selected, setSelected] = useState<string | null>(null);
-
-  if (!hasRole("admin")) return <p className="text-muted-foreground">Admin only.</p>;
+  // Platform (superadmin) and branch (facility_admin) administrators both manage the breach register.
+  const allowed = hasAnyRole(["superadmin", "facility_admin", "admin"]);
 
   const incidents = useQuery({
     queryKey: ["breach-incidents"],
+    enabled: allowed,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("breach_incidents" as never)
@@ -50,7 +51,7 @@ function BreachRegister() {
 
   const events = useQuery({
     queryKey: ["breach-events", selected],
-    enabled: !!selected,
+    enabled: allowed && !!selected,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("breach_incident_events" as never)
@@ -67,6 +68,8 @@ function BreachRegister() {
     qc.invalidateQueries({ queryKey: ["breach-incidents"] });
     qc.invalidateQueries({ queryKey: ["breach-events", id] });
   }
+
+  if (!allowed) return <p className="text-muted-foreground">Administrators only.</p>;
 
   return (
     <div className="space-y-4">

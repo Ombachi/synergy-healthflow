@@ -47,7 +47,7 @@ export function requiredLicenseStatus(role: string, licenses: { council: string;
 
 /** Map a free-text job title (e.g. "Medical Officer", "Staff Nurse") to the council licence it requires. */
 export function requiredCouncilForPosition(position: string | null | undefined): Council | null {
-  const p = (position ?? "").toLowerCase();
+  const p = String(position ?? "").toLowerCase();
   if (!p) return null;
   if (/\b(doctor|physician|medical officer|dentist|surgeon|consultant)\b/.test(p)) return "KMPDC";
   if (/\b(clinical officer)\b/.test(p)) return "COC";

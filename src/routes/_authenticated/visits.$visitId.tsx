@@ -1,3 +1,4 @@
+import { closeDoctorQueue } from "@/lib/visit-queue";
 import { outpatientCloseBlockers } from "@/lib/discharge-rules";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
@@ -311,6 +312,7 @@ function VisitDetail() {
       if (error) throw error;
       if (finalize) {
         await supabase.from("visits" as never).update({ status: "completed", closed_at: new Date().toISOString() } as never).eq("id", visitId);
+        await closeDoctorQueue(visitId, user?.id);
         // Aggregate unbilled services into an issued invoice (also enforced by a database trigger).
         const { error: billErr } = await supabase.rpc("checkout_visit" as never, { _visit_id: visitId } as never);
         if (billErr) toast.warning("Visit closed, but the invoice could not be generated automatically. Ask billing to raise it.");
@@ -558,7 +560,7 @@ function VisitDetail() {
                     onSave={(exam) => saveExamination.mutate(exam)}
                     disabled={saveExamination.isPending || finalized}
                     ctx={{
-                      isFemale: (p?.gender ?? "").toLowerCase().startsWith("f"),
+                      isFemale: String(p?.gender ?? "").toLowerCase().startsWith("f"),
                       isPediatric: patientAge != null && patientAge < 16,
                     }}
                   />
