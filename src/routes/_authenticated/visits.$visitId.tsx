@@ -279,12 +279,14 @@ function VisitDetail() {
       if (finalize && !ds.summary.trim()) throw new Error("Discharge summary required");
       if (finalize && diagnoses.data?.length === 0) throw new Error("Add at least one diagnosis");
       if (finalize) {
-        const [labs, rx, inv] = await Promise.all([
+        const [labs, img, procs, rx, inv] = await Promise.all([
           supabase.from("lab_orders" as never).select("status").eq("visit_id", visitId),
+          supabase.from("imaging_orders" as never).select("status").eq("visit_id", visitId),
+          supabase.from("procedure_orders" as never).select("status, procedure_name").eq("visit_id", visitId),
           supabase.from("prescriptions" as never).select("id").eq("visit_id", visitId),
           supabase.from("invoices" as never).select("status, total_cents, paid_cents").eq("visit_id", visitId),
         ]);
-        const firstErr = labs.error || rx.error || inv.error;
+        const firstErr = labs.error || img.error || procs.error || rx.error || inv.error;
         if (firstErr) throw new Error(`Couldn't check open orders and bills: ${firstErr.message}`);
         const rxRows = (rx.data ?? []) as unknown as { id: string }[];
         let dispensedIds: string[] = [];
@@ -296,6 +298,8 @@ function VisitDetail() {
         }
         const blockers = outpatientCloseBlockers({
           labOrders: (labs.data ?? []) as unknown as { status: string }[],
+          imagingOrders: (img.data ?? []) as unknown as { status: string }[],
+          procedureOrders: (procs.data ?? []) as unknown as { status: string; procedure_name: string | null }[],
           prescriptions: rxRows, dispensedPrescriptionIds: dispensedIds,
           invoices: (inv.data ?? []) as unknown as { status: string; total_cents: number; paid_cents: number }[],
         });

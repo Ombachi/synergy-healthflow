@@ -76,13 +76,47 @@ export function aggregateFinalBill(i: FinalBillInput) {
   return { days, lines, byKind, newCharges, priorBilled, paid, total: newCharges + priorBilled, balance: newCharges + priorBilled - paid };
 }
 
+/* ---------- Interim bed charges (running, not yet invoiced) ---------- */
+export interface BedAccrualInput {
+  admittedAt: string;
+  dischargedAt?: string | null;
+  dailyRateCents: number;
+  /** Bed lines already on the patient's invoices; accrual is not shown twice. */
+  billedBedCents?: number;
+  now?: string;
+}
+
+/**
+ * Bed nights accrued so far for an admission. One night is charged from
+ * admission and another each time 24 hours pass, matching the final bill.
+ * Returns null when there is nothing to show (no rate, or already invoiced).
+ */
+export function accruedBedCharge(i: BedAccrualInput): { nights: number; rateCents: number; amountCents: number; outstandingCents: number } | null {
+  if (!i.admittedAt || !(i.dailyRateCents > 0)) return null;
+  const end = i.dischargedAt ?? i.now ?? new Date().toISOString();
+  const nights = lengthOfStayDays(i.admittedAt, end);
+  const amountCents = nights * Math.round(i.dailyRateCents);
+  const outstandingCents = Math.max(0, amountCents - Math.max(0, i.billedBedCents ?? 0));
+  if (outstandingCents <= 0) return null;
+  return { nights, rateCents: Math.round(i.dailyRateCents), amountCents, outstandingCents };
+}
+
 /* ---------- Outpatient close gate ---------- */
 export interface OutpatientGateInput {
   labOrders: { status: string }[];
   imagingOrders?: { status: string }[];
+  /** Bedside procedures ordered for nursing (wound dressing, catheterisation…). */
+  procedureOrders?: { status: string; procedure_name?: string | null }[];
   prescriptions: { id: string }[];
   dispensedPrescriptionIds: string[];
   invoices: { total_cents: number; paid_cents: number; status: string }[];
+}
+
+const PROCEDURE_DONE = new Set(["completed", "done", "performed", "cancelled", "canceled", "rejected", "declined"]);
+
+/** A procedure still blocks the visit until it is performed or cancelled. */
+export function isProcedurePending(status: string | null | undefined): boolean {
+  return !PROCEDURE_DONE.has(String(status ?? "").toLowerCase());
 }
 
 const LAB_DONE = new Set(["completed", "resulted", "verified", "reported", "cancelled", "rejected"]);
@@ -93,6 +127,11 @@ export function outpatientCloseBlockers(i: OutpatientGateInput): string[] {
   if (pendingLab) out.push(`${pendingLab} lab test(s) still pending`);
   const pendingImg = (i.imagingOrders ?? []).filter((o) => !LAB_DONE.has(o.status)).length;
   if (pendingImg) out.push(`${pendingImg} imaging order(s) still pending`);
+  const pendingProc = (i.procedureOrders ?? []).filter((o) => isProcedurePending(o.status));
+  if (pendingProc.length) {
+    const names = pendingProc.map((o) => o.procedure_name).filter(Boolean).slice(0, 3).join(", ");
+    out.push(`${pendingProc.length} procedure(s) still pending${names ? ` (${names})` : ""}`);
+  }
   const dispensed = new Set(i.dispensedPrescriptionIds);
   const undispensed = i.prescriptions.filter((p) => !dispensed.has(p.id)).length;
   if (undispensed) out.push(`${undispensed} prescription(s) not yet dispensed`);

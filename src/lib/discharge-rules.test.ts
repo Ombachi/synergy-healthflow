@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { aggregateFinalBill, canSignStep, isFullyCleared, nextStep, outpatientCloseBlockers } from "./discharge-rules";
+import { accruedBedCharge, aggregateFinalBill, canSignStep, isFullyCleared, nextStep, outpatientCloseBlockers } from "./discharge-rules";
 import { canPerform } from "./action-permissions";
 
 const sig = { by: "u", at: "2026-10-29T10:00:00Z" };
@@ -65,5 +65,32 @@ describe("action permissions", () => {
   });
   it("a switched-off module denies even with a grant", () => {
     assert.equal(canPerform("billing.collect_payment", { roles: ["cashier"], modules: { billing: false } }), false);
+  });
+});
+
+describe("procedure orders in the outpatient close gate", () => {
+  const base = { labOrders: [], prescriptions: [], dispensedPrescriptionIds: [], invoices: [] };
+  it("blocks closing while a nursing procedure is still pending", () => {
+    const r = outpatientCloseBlockers({ ...base, procedureOrders: [{ status: "ordered", procedure_name: "Wound dressing" }, { status: "completed" }] });
+    assert.equal(r.length, 1);
+    assert.match(r[0]!, /1 procedure\(s\) still pending \(Wound dressing\)/);
+  });
+  it("allows closing once procedures are completed or cancelled", () => {
+    assert.deepEqual(outpatientCloseBlockers({ ...base, procedureOrders: [{ status: "completed" }, { status: "cancelled" }] }), []);
+  });
+});
+
+describe("interim bed charges", () => {
+  const admittedAt = "2026-12-01T10:00:00.000Z";
+  it("accrues one night per started day while the patient is admitted", () => {
+    const r = accruedBedCharge({ admittedAt, dailyRateCents: 250000, now: "2026-12-03T12:00:00.000Z" });
+    assert.deepEqual(r, { nights: 3, rateCents: 250000, amountCents: 750000, outstandingCents: 750000 });
+  });
+  it("shows only the part not yet invoiced, and nothing once fully billed", () => {
+    assert.equal(accruedBedCharge({ admittedAt, dailyRateCents: 250000, now: "2026-12-03T12:00:00.000Z", billedBedCents: 500000 })?.outstandingCents, 250000);
+    assert.equal(accruedBedCharge({ admittedAt, dailyRateCents: 250000, now: "2026-12-03T12:00:00.000Z", billedBedCents: 750000 }), null);
+  });
+  it("shows nothing when the ward has no daily rate", () => {
+    assert.equal(accruedBedCharge({ admittedAt, dailyRateCents: 0 }), null);
   });
 });
