@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { CROSS_REACTIVITY, INGREDIENTS, allergyTermMatches, inClass, resolveDrug, type IngredientConcept } from "@/lib/cds/ontology";
 
 export interface DrugInteraction {
   id: string;
@@ -32,6 +33,51 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, " ");
 
 function contains(haystack: string, needle: string) {
   return norm(haystack).includes(norm(needle).trim());
+}
+
+
+const singular = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").trim().replace(/s$/, "");
+
+/** Drug families (e.g. "Penicillins") that a free-text allergy entry names or implies. */
+export function allergyFamilies(allergy: string): string[] {
+  const out = new Set<string>();
+  // The allergy names a specific drug or brand: its whole family is implicated.
+  for (const ing of resolveDrug(allergy).ingredients) out.add(ing.className);
+  // The allergy names the family itself ("Penicillins", "sulfa", "NSAID").
+  const term = singular(allergy);
+  for (const ing of INGREDIENTS) {
+    if (singular(ing.className) === term || singular(ing.category) === term) out.add(ing.className);
+  }
+  for (const cr of CROSS_REACTIVITY) {
+    if (cr.allergenAliases.some((a) => allergyTermMatches(allergy, a))) out.add(cr.allergenClass);
+  }
+  return Array.from(out);
+}
+
+interface FamilyHit { severity: SafetySeverity; family: string; via: IngredientConcept; guidance: string; same: boolean }
+
+/** Strongest drug-family link between one allergy and the candidate's ingredients. */
+function familyHit(allergy: string, ingredients: IngredientConcept[]): FamilyHit | null {
+  if (ingredients.length === 0) return null;
+  const families = allergyFamilies(allergy);
+  let best: FamilyHit | null = null;
+  const consider = (h: FamilyHit) => {
+    if (!best || (h.severity === "major" && best.severity !== "major")) best = h;
+  };
+  for (const ing of ingredients) {
+    for (const family of families) {
+      if (ing.className === family) {
+        consider({ severity: "major", family, via: ing, same: true, guidance: `${ing.ingredient} belongs to the ${family} family the patient is allergic to.` });
+      }
+    }
+    for (const cr of CROSS_REACTIVITY) {
+      const applies = families.includes(cr.allergenClass) || cr.allergenAliases.some((a) => allergyTermMatches(allergy, a));
+      if (!applies || !inClass(ing, [cr.crossClass])) continue;
+      const same = cr.risk >= 100;
+      consider({ severity: cr.indicator === "critical" ? "major" : "moderate", family: cr.allergenClass, via: ing, same, guidance: cr.guidance });
+    }
+  }
+  return best;
 }
 
 /** Loads the safety libraries once and caches them for the session. */
@@ -86,6 +132,7 @@ export function screenMedication(
 
   // --- Allergy screening ------------------------------------------------
   const seenAllergy = new Set<string>();
+  const candidateIngredients = resolveDrug(candidate).ingredients;
   for (const allergy of opts.allergies) {
     // Direct name match (patient allergic to "amoxicillin", drug is amoxicillin)
     if (contains(candidate, allergy)) {
@@ -101,6 +148,26 @@ export function screenMedication(
         });
       }
       continue;
+    }
+    // Drug-family match (allergic to "Penicillins" → amoxicillin, Augmentin, cross-reacting cephalosporins).
+    const hit = familyHit(allergy, candidateIngredients);
+    if (hit) {
+      const key = `family:${allergy}:${hit.via.ingredient}`;
+      if (!seenAllergy.has(key)) {
+        seenAllergy.add(key);
+        out.push({
+          kind: "allergy",
+          severity: hit.severity,
+          title: hit.same
+            ? `Allergy to ${allergy}: ${candidate} is in the same drug family`
+            : `Possible cross-reaction: ${allergy} → ${candidate}`,
+          detail: hit.guidance,
+          advice: hit.severity === "major"
+            ? "Do not prescribe unless the allergy has been formally de-labelled."
+            : "Confirm the reaction history before prescribing.",
+        });
+      }
+      if (hit.severity === "major") continue;
     }
     for (const rule of opts.allergyRules) {
       if (!contains(allergy, rule.allergen)) continue;

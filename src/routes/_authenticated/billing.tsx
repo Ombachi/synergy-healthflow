@@ -19,6 +19,8 @@ import { initiateMpesaPayment, getMpesaPaymentStatus } from "@/lib/mpesa.functio
 import { Pager, usePager } from "@/components/pager";
 import { isSearching, startOfTodayISO } from "@/lib/today-scope";
 import { defaultInvoiceFilter } from "@/lib/billing-scope";
+import { isStillAdmitted, runningBedCharge, type AccrualAdmission, type RunningBedCharge } from "@/lib/bed-accrual";
+import { useBedRates } from "@/hooks/use-bed-accrual-data";
 
 export const Route = createFileRoute("/_authenticated/billing")({ head: () => ({ meta: [{ title: "Billing | Litu Vault" }, { name: "description", content: "Billing workspace for the selected healthcare facility." }, { property: "og:title", content: "Billing | Litu Vault" }, { property: "og:description", content: "Billing workspace for the selected healthcare facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }), component: BillingPage });
 
@@ -116,15 +118,30 @@ function BillingPage() {
   const admissions = useQuery({
     queryKey: ["bill-admissions", facilityId],
     queryFn: async () => {
-      const { data, error } = await operationalScope("admissions", facilityId, "visit_id");
+      const { data, error } = await operationalScope("admissions", facilityId, "id, visit_id, patient_id, admitted_at, discharged_at, status, bed_id");
       if (error) throw error;
-      return (data as unknown as { visit_id: string | null }[]) ?? [];
+      return (data as unknown as AccrualAdmission[]) ?? [];
     },
   });
   const inpatientVisitIds = useMemo(
     () => new Set((admissions.data ?? []).map((a) => a.visit_id).filter(Boolean) as string[]),
     [admissions.data],
   );
+  // Bed nights keep accruing on open inpatient bills until discharge posts the final bed line.
+  const bedRates = useBedRates((admissions.data ?? []).filter(isStillAdmitted).map((a) => a.bed_id).filter(Boolean) as string[]);
+  const bedChargeFor = (inv: Invoice): RunningBedCharge | null =>
+    runningBedCharge(inv, {
+      admissions: admissions.data ?? [],
+      beds: bedRates.data?.beds ?? [],
+      wards: bedRates.data?.wards ?? [],
+      items: items.data ?? [],
+    });
+  const startPayment = (inv: Invoice) => {
+    const due = inv.total_cents - inv.paid_cents;
+    setPayForm({ amount: (due / 100).toFixed(2), method: "cash", reference: "" });
+    setCashReceived("");
+    setPayOpen(inv);
+  };
   const encounterOf = (inv: Invoice): "inpatient" | "outpatient" =>
     inv.visit_id && inpatientVisitIds.has(inv.visit_id) ? "inpatient" : "outpatient";
 
@@ -336,6 +353,8 @@ function BillingPage() {
             )}
             {pager.slice.map((inv) => {
               const due = inv.total_cents - inv.paid_cents;
+              const bed = bedChargeFor(inv);
+              const payable = inv.status !== "paid" && inv.status !== "void" && due > 0;
               return (
                 <tr
                   key={inv.id}
@@ -349,10 +368,24 @@ function BillingPage() {
                   <td className="px-3 py-2 text-muted-foreground">{doctorForVisit(inv.visit_id)}</td>
                   <td className="px-3 py-2 text-muted-foreground">{new Date(inv.created_at).toLocaleDateString("en-GB")}</td>
                   <td className="px-3 py-2 text-right font-semibold">{money(inv.total_cents)}</td>
-                  <td className="px-3 py-2 text-right">{money(due)}</td>
+                  <td className="px-3 py-2 text-right">
+                    {money(due)}
+                    {bed && <div className="text-[11px] text-violet-700">+ {money(bed.outstandingCents)} bed, accruing</div>}
+                  </td>
                   <td className="px-3 py-2">{statusPill(inv.status)}</td>
                   <td className="px-3 py-2 text-right">
-                    <FileText className="ml-auto h-4 w-4 text-muted-foreground" />
+                    <div className="flex items-center justify-end gap-2">
+                      {payable && (
+                        <Button
+                          size="sm"
+                          aria-label={`Pay invoice INV-${inv.id.slice(0, 8).toUpperCase()}`}
+                          onClick={(e) => { e.stopPropagation(); startPayment(inv); }}
+                        >
+                          <DollarSign className="h-3.5 w-3.5" /> Pay
+                        </Button>
+                      )}
+                      <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    </div>
                   </td>
                 </tr>
               );
@@ -373,11 +406,8 @@ function BillingPage() {
           cashierNameFor={(uid) => profileName(uid)}
           onClose={() => setOpenInvoice(null)}
           onIssue={() => issue.mutate(openInvoice.id)}
-          onTakePayment={() => {
-            const due = openInvoice.total_cents - openInvoice.paid_cents;
-            setPayForm({ amount: (due/100).toFixed(2), method: "cash", reference: "" });
-            setPayOpen(openInvoice);
-          }}
+          bedCharge={bedChargeFor(openInvoice)}
+          onTakePayment={() => startPayment(openInvoice)}
         />
       )}
 
@@ -468,7 +498,7 @@ function BillingPage() {
 }
 
 function InvoiceDocumentDialog({
-  invoice, patient, doctorName, encounter, items, payments, cashierNameFor, onClose, onIssue, onTakePayment,
+  invoice, patient, doctorName, encounter, items, payments, cashierNameFor, bedCharge, onClose, onIssue, onTakePayment,
 }: {
   invoice: Invoice;
   patient: Patient | null;
@@ -477,6 +507,7 @@ function InvoiceDocumentDialog({
   items: InvoiceItem[];
   payments: Payment[];
   cashierNameFor: (uid: string | null) => string;
+  bedCharge: RunningBedCharge | null;
   onClose: () => void;
   onIssue: () => void;
   onTakePayment: () => void;
@@ -515,14 +546,14 @@ function InvoiceDocumentDialog({
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="flex max-h-[90vh] max-w-3xl flex-col gap-3">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileText className="h-5 w-5 text-primary" /> Invoice INV-{invoice.id.slice(0,8).toUpperCase()}
           </DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-5 rounded-md border bg-background p-6 text-sm print:border-0 print:p-0">
+        <div data-testid="invoice-body" className="min-h-0 flex-1 space-y-5 overflow-y-auto rounded-md border bg-background p-6 text-sm print:border-0 print:p-0">
           <div className="flex items-start justify-between gap-4 border-b pb-4">
             <div>
               <div className="text-lg font-semibold">{facilityName}</div>
@@ -562,7 +593,7 @@ function InvoiceDocumentDialog({
                 </tr>
               </thead>
               <tbody>
-                {items.length === 0 && (
+                {items.length === 0 && !bedCharge && (
                   <tr><td colSpan={6} className="px-2 py-4 text-center text-muted-foreground">No line items.</td></tr>
                 )}
                 {items.map((it) => (
@@ -575,6 +606,19 @@ function InvoiceDocumentDialog({
                     <td className="px-2 py-1.5 text-right font-medium">{money(it.amount_cents)}</td>
                   </tr>
                 ))}
+                {bedCharge && (
+                  <tr className="border-b bg-violet-500/5 last:border-0">
+                    <td className="px-2 py-1.5">
+                      Bed / ward stay since {new Date(bedCharge.admittedAt).toLocaleDateString("en-GB")}
+                      <span className="ml-2 text-[10px] uppercase text-violet-700">accruing · not yet invoiced</span>
+                    </td>
+                    <td className="px-2 py-1.5 text-right">{bedCharge.nights}</td>
+                    <td className="px-2 py-1.5 text-right">{money(bedCharge.rateCents)}</td>
+                    <td className="px-2 py-1.5 text-right text-muted-foreground">{money(0)}</td>
+                    <td className="px-2 py-1.5 text-right text-muted-foreground">{money(0)}</td>
+                    <td className="px-2 py-1.5 text-right font-medium">{money(bedCharge.outstandingCents)}</td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -586,6 +630,12 @@ function InvoiceDocumentDialog({
             <div className="flex justify-between border-t pt-1 font-semibold"><span>Grand total</span><span>{money(invoice.total_cents)}</span></div>
             <div className="flex justify-between text-emerald-700"><span>Payments</span><span>-{money(paid)}</span></div>
             <div className="flex justify-between border-t pt-1 text-base font-semibold"><span>Balance due</span><span>{money(balance)}</span></div>
+            {bedCharge && (
+              <>
+                <div className="flex justify-between text-violet-700"><span>Bed charges accrued so far</span><span>{money(bedCharge.outstandingCents)}</span></div>
+                <div className="flex justify-between font-semibold"><span>Estimated total to date</span><span>{money(balance + bedCharge.outstandingCents)}</span></div>
+              </>
+            )}
           </div>
 
           {payments.length > 0 && (
@@ -621,7 +671,8 @@ function InvoiceDocumentDialog({
           </div>
         </div>
 
-        <DialogFooter className="flex-wrap gap-2 print:hidden">
+        <DialogFooter className="shrink-0 flex-wrap items-center gap-2 border-t pt-3 print:hidden">
+          <div className="mr-auto text-sm">Balance due <span className="font-semibold">{money(balance)}</span></div>
           <Button variant="outline" onClick={handlePrint}><Printer className="h-4 w-4" /> Print</Button>
           {invoice.status === "draft" && <Button variant="outline" onClick={onIssue}>Issue invoice</Button>}
           {invoice.status !== "paid" && invoice.status !== "void" && balance > 0 && (

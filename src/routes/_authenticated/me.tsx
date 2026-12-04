@@ -23,6 +23,8 @@ import { ImagingViewer } from "@/components/imaging-viewer";
 import { AssessmentHub } from "@/components/assessment-hub";
 import { useSessionTab } from "@/hooks/use-session-tab";
 
+import { isStillAdmitted, runningBedCharge, type AccrualAdmission } from "@/lib/bed-accrual";
+import { useBedRates } from "@/hooks/use-bed-accrual-data";
 export const Route = createFileRoute("/_authenticated/me")({  head: () => ({ meta: [{ title: "Me — Litu Vault" }, { name: "description", content: "Me workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Me — Litu Vault" }, { property: "og:description", content: "Me workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 component: PatientTimeline });
 
@@ -98,6 +100,17 @@ function PatientTimeline() {
     const { data, error } = await supabase.from("invoices" as never).select("id, visit_id, total_cents, paid_cents, status, created_at").eq("patient_id", pid!).order("created_at", { ascending: false });
     if (error) throw error; return (data as unknown as Invoice[]) ?? [];
   }});
+  // Current admission, used to show bed charges that are still adding up on an open bill.
+  const myAdmissions = useQuery({
+    queryKey: ["my-admissions", pid], enabled: !!pid,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("admissions" as never)
+        .select("id, visit_id, patient_id, admitted_at, discharged_at, status, bed_id").eq("patient_id", pid!);
+      if (error) return [];
+      return (data as unknown as AccrualAdmission[]) ?? [];
+    },
+  });
+  const bedRates = useBedRates((myAdmissions.data ?? []).filter(isStillAdmitted).map((a) => a.bed_id).filter(Boolean) as string[]);
   const invoiceItems = useQuery({
     queryKey: ["my-invoice-items", (invoices.data ?? []).map((i) => i.id).join(",")],
     enabled: (invoices.data ?? []).length > 0,
@@ -461,6 +474,12 @@ function PatientTimeline() {
           {(invoices.data ?? []).length === 0 && <p className="text-sm text-muted-foreground">No bills yet.</p>}
           {invoices.data?.map((inv) => {
             const items = (invoiceItems.data ?? []).filter((it) => it.invoice_id === inv.id);
+            const bed = runningBedCharge({ ...inv, patient_id: pid ?? null }, {
+              admissions: myAdmissions.data ?? [],
+              beds: bedRates.data?.beds ?? [],
+              wards: bedRates.data?.wards ?? [],
+              items: invoiceItems.data ?? [],
+            });
             const due = inv.total_cents - inv.paid_cents;
             const open = openInvoice === inv.id;
             return (
@@ -484,17 +503,24 @@ function PatientTimeline() {
                     <div className="font-semibold">{money(inv.total_cents)}</div>
                     <span className={`rounded px-2 py-0.5 text-xs ${inv.status === "paid" ? "bg-green-500/10 text-green-700" : "bg-amber-500/10 text-amber-700"}`}>{inv.status}</span>
                     {due > 0 && <div className="mt-0.5 text-xs text-destructive">Due {money(due)}</div>}
+                    {bed && <div className="mt-0.5 text-xs text-muted-foreground">+ {money(bed.outstandingCents)} bed charges so far</div>}
                   </div>
                 </button>
                 {open && (
                   <ul className="divide-y border-t text-xs">
-                    {items.length === 0 && <li className="p-2 text-muted-foreground">No billed items on this invoice.</li>}
+                    {items.length === 0 && !bed && <li className="p-2 text-muted-foreground">No billed items on this invoice.</li>}
                     {items.map((it) => (
                       <li key={it.id} className="flex justify-between p-2">
                         <span>{it.description} <span className="text-muted-foreground">× {it.qty}</span></span>
                         <span className="font-mono">{money(it.amount_cents)}</span>
                       </li>
                     ))}
+                    {bed && (
+                      <li className="flex justify-between bg-muted/40 p-2">
+                        <span>Bed / ward stay <span className="text-muted-foreground">× {bed.nights} night{bed.nights === 1 ? "" : "s"} · still adding up while you are admitted</span></span>
+                        <span className="font-mono">{money(bed.outstandingCents)}</span>
+                      </li>
+                    )}
                   </ul>
                 )}
                 {due > 0 && (
