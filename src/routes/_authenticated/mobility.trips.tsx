@@ -19,6 +19,7 @@ import {
 import type { MobilityRequest, TripStatus } from "@/modules/mobility/types";
 import { formatKes } from "@/modules/mobility/pricing/pricing";
 import { MpesaPayPanel } from "@/components/mpesa-pay";
+import { tripBucket } from "@/lib/worklist-rules";
 
 export const Route = createFileRoute("/_authenticated/mobility/trips")({
   component: MyTripsPage,
@@ -62,12 +63,14 @@ function MyTripsPage() {
     const upcoming: MobilityRequest[] = [];
     const history: MobilityRequest[] = [];
     for (const r of requests) {
-      if (!isActive(r.status as TripStatus)) history.push(r);
-      else if (r.schedule_mode === "later" && r.status === "REQUESTED") upcoming.push(r);
+      // The trip record carries the latest status; the booking alone can lag behind.
+      const bucket = tripBucket(r.status, trips.find((t) => t.request_id === r.id)?.status, r.schedule_mode);
+      if (bucket === "history") history.push(r);
+      else if (bucket === "upcoming") upcoming.push(r);
       else active.push(r);
     }
     return { active, upcoming, history };
-  }, [requests]);
+  }, [requests, trips]);
   const historyPager = usePager(buckets.history, 20);
 
 

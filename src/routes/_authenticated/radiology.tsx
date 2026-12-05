@@ -1,5 +1,6 @@
 import { useFacility } from "@/components/facility-context";
-import { operationalScope, facilityOrLegacyFilter } from "@/lib/facility-scope";
+import { operationalScope, facilityOrLegacyFilter, fetchInChunks } from "@/lib/facility-scope";
+import { IMAGING_DONE, openOrTodayFilter } from "@/lib/worklist-rules";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,7 +17,7 @@ import { RoleGate } from "@/components/role-gate";
 import { useEncounterMap, encounterCounts, type EncounterFilter } from "@/hooks/use-encounter";
 import { EncounterTabs } from "@/components/encounter-tabs";
 import { Pager, usePager } from "@/components/pager";
-import { isSearching, startOfTodayISO, TODAY_EMPTY_MESSAGE } from "@/lib/today-scope";
+import { isSearching, startOfTodayISO } from "@/lib/today-scope";
 
 export const Route = createFileRoute("/_authenticated/radiology")({ head: () => ({ meta: [{ title: "Radiology | Litu Vault" }, { name: "description", content: "Radiology workspace for the selected healthcare facility." }, { property: "og:title", content: "Radiology | Litu Vault" }, { property: "og:description", content: "Radiology workspace for the selected healthcare facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }), component: () => <RoleGate path="/radiology"><RadPortal /></RoleGate> });
 
@@ -36,7 +37,7 @@ function RadPortal() {
   const [search, setSearch] = useState("");
   const term = search.trim();
   const searching = isSearching(term);
-  // Default: today's imaging orders; history reachable through search.
+  // Default: every order still waiting, whatever its date, plus today's finished ones; older finished work via search.
   const orders = useQuery({
     queryKey: ["img-orders", facilityId, searching ? term.toLowerCase() : "today"],
     queryFn: async () => {
@@ -51,7 +52,7 @@ function RadPortal() {
         if (error) throw error;
         return (data as unknown as ImgOrder[]) ?? [];
       }
-      const { data, error } = await operationalScope("imaging_orders", facilityId).gte("created_at", startOfTodayISO()).order("created_at", { ascending: false });
+      const { data, error } = await operationalScope("imaging_orders", facilityId).or(openOrTodayFilter(IMAGING_DONE, startOfTodayISO())).order("created_at", { ascending: false }).limit(500);
       if (error) throw error;
       return (data as unknown as ImgOrder[]) ?? [];
     },
@@ -61,9 +62,7 @@ function RadPortal() {
     queryKey: ["rad-patients", facilityId, orderPids.join(",")],
     enabled: orderPids.length > 0,
     queryFn: async () => {
-      const { data, error } = await supabase.from("patients" as never).select("id, full_name").in("id", orderPids as never);
-      if (error) throw error;
-      return (data as unknown as Patient[]) ?? [];
+      return fetchInChunks<Patient>("patients", "id", orderPids, "id, full_name");
     },
   });
 
@@ -190,13 +189,13 @@ function RadPortal() {
       </div>
 
       <div className="rounded-lg border bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3">
+        <div className="flex flex-wrap items-center gap-2 border-b p-3">
           <div className="font-medium">Imaging orders</div>
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search patient, MRN, modality (older records)" className="h-8 max-w-xs text-xs" />
-          <div className="w-72"><EncounterTabs value={encFilter} onChange={setEncFilter} counts={encCounts} /></div>
+          <div className="w-full sm:w-80"><EncounterTabs value={encFilter} onChange={setEncFilter} counts={encCounts} /></div>
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search patient, MRN, modality (older records)" className="h-8 min-w-48 flex-1 text-xs" />
         </div>
         <div className="divide-y">
-          {filteredOrders.length === 0 && <div className="p-4 text-sm text-muted-foreground">{searching ? "No matching orders." : TODAY_EMPTY_MESSAGE}</div>}
+          {filteredOrders.length === 0 && <div className="p-4 text-sm text-muted-foreground">{searching ? "No matching orders." : "No imaging orders waiting. Search to find older reported studies."}</div>}
           {pager.slice.map((o) => (
             <div key={o.id} className="p-3 text-sm">
               <div className="grid grid-cols-12 items-center gap-2">

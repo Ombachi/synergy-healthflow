@@ -8,6 +8,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { useFacility } from "@/components/facility-context";
+import { insertWithFacility } from "@/lib/facility-scope";
 import { RoleGate } from "@/components/role-gate";
 import { CatalogSearch, type CatalogItem } from "@/components/catalog-search";
 
@@ -23,6 +25,7 @@ interface Patient { id: string; full_name: string; medical_record_number: string
 function LabOrderPage() {
   const qc = useQueryClient();
   const { user } = useAuth();
+  const { activeFacility } = useFacility();
   const [visitId, setVisitId] = useState<string>("");
   const [priority, setPriority] = useState<"routine" | "urgent" | "stat">("routine");
   const [notes, setNotes] = useState("");
@@ -66,14 +69,14 @@ function LabOrderPage() {
   const order = useMutation({
     mutationFn: async (test: LabTest) => {
       if (!selectedVisit) throw new Error("Choose a visit first");
-      const { error } = await supabase.from("lab_orders" as never).insert({
+      const { error } = await insertWithFacility("lab_orders", {
         visit_id: selectedVisit.id,
         patient_id: selectedVisit.patient_id,
         test_id: test.id,
         ordered_by: user?.id ?? null,
         priority,
         clinical_notes: notes || null,
-      } as never);
+      }, activeFacility.id);
       if (error) throw error;
     },
     onSuccess: (_d, test) => {

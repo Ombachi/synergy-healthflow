@@ -62,7 +62,7 @@ function MyInpatientsPage() {
     queryKey: ["inpatients", facilityId, user?.id, isDoctor],
     enabled: !!user,
     queryFn: async () => {
-      const { data, error } = await operationalScope("admissions", facilityId, "id, patient_id, visit_id, bed_id, admitted_at, discharged_at, status, acuity, primary_diagnosis, admission_reason, admitting_consultant, isolation_required, expected_discharge_date")
+      const { data, error } = await operationalScope("admissions", facilityId)
         .is("discharged_at", null)
         .order("admitted_at", { ascending: false });
       if (error) throw error;

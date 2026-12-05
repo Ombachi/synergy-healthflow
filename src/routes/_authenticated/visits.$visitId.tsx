@@ -1,4 +1,6 @@
 import { closeDoctorQueue } from "@/lib/visit-queue";
+import { useFacility } from "@/components/facility-context";
+import { insertWithFacility } from "@/lib/facility-scope";
 import { outpatientCloseBlockers } from "@/lib/discharge-rules";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
@@ -29,7 +31,7 @@ import { SystemsExamination } from "@/components/systems-examination";
 export const Route = createFileRoute("/_authenticated/visits/$visitId")({  head: () => ({ meta: [{ title: "Visits — Litu Vault" }, { name: "description", content: "Visits workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Visits — Litu Vault" }, { property: "og:description", content: "Visits workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 component: VisitDetail });
 
-interface Visit { id: string; patient_id: string; status: string; reason: string | null; chief_complaint: string | null; triage_level: string | null; notes: string | null; opened_at: string; closed_at: string | null; assigned_doctor_id: string | null; assigned_nurse_id: string | null; current_stage: string | null; examination: unknown | null }
+interface Visit { id: string; patient_id: string; status: string; reason: string | null; chief_complaint: string | null; triage_level: string | null; notes: string | null; opened_at: string; closed_at: string | null; assigned_doctor_id: string | null; assigned_nurse_id: string | null; current_stage: string | null; examination: unknown | null; facility_id?: string | null }
 interface Patient { id: string; full_name: string; medical_record_number: string | null; date_of_birth: string | null; gender: string | null; blood_type: string | null; allergies: string | null; chronic_conditions: string | null; emergency_contact_name: string | null; emergency_contact_phone: string | null }
 interface Vital { id: string; visit_id: string; captured_at: string; systolic_bp: number | null; diastolic_bp: number | null; heart_rate: number | null; respiratory_rate: number | null; temperature_c: number | null; oxygen_saturation: number | null; weight_kg: number | null; height_cm: number | null; pain_level: number | null; glucose_mg_dl: number | null; notes: string | null }
 interface Diagnosis { id: string; visit_id: string; diagnosis: string; icd_code: string | null; notes: string | null; is_primary: boolean }
@@ -46,6 +48,7 @@ function VisitDetail() {
   const { visitId } = Route.useParams();
   const qc = useQueryClient();
   const { user, hasAnyRole } = useAuth();
+  const { activeFacility } = useFacility();
   const canEditVisit = hasAnyRole(["doctor", "nurse", "admin"]);
   const canClose = hasAnyRole(["doctor", "admin"]);
   const canOrder = hasAnyRole(["doctor", "admin"]);
@@ -54,6 +57,8 @@ function VisitDetail() {
     const { data, error } = await supabase.from("visits" as never).select("*").eq("id", visitId).maybeSingle();
     if (error) throw error; return data as unknown as Visit | null;
   }});
+  // Orders are tagged with the visit's own branch; the branch in use is the fallback for older visits.
+  const orderFacilityId = visit.data?.facility_id ?? activeFacility.id;
   const patient = useQuery({ queryKey: ["patient", visit.data?.patient_id], enabled: !!visit.data?.patient_id, queryFn: async () => {
     const { data, error } = await supabase.from("patients" as never).select("id, full_name, medical_record_number, date_of_birth, gender, blood_type, allergies, chronic_conditions, emergency_contact_name, emergency_contact_phone").eq("id", visit.data!.patient_id).maybeSingle();
     if (error) throw error; return data as unknown as Patient | null;
@@ -186,11 +191,11 @@ function VisitDetail() {
   const addRx = useMutation({
     mutationFn: async () => {
       if (!rxForm.medication.trim()) throw new Error("Medication required");
-      const { error } = await supabase.from("prescriptions" as never).insert({
+      const { error } = await insertWithFacility("prescriptions", {
         visit_id: visitId, medication: rxForm.medication.trim(), dose: rxForm.dose || null,
         frequency: rxForm.frequency || null, duration: rxForm.duration || null,
         instructions: rxForm.instructions || null, created_by: user!.id,
-      } as never);
+      }, orderFacilityId);
       if (error) throw error;
     },
     onSuccess: async () => {
@@ -210,10 +215,10 @@ function VisitDetail() {
     mutationFn: async () => {
       if (!labForm.test_id) throw new Error("Pick a test");
       if (!visit.data) throw new Error("No visit");
-      const { error } = await supabase.from("lab_orders" as never).insert({
+      const { error } = await insertWithFacility("lab_orders", {
         visit_id: visitId, patient_id: visit.data.patient_id, test_id: labForm.test_id,
         priority: labForm.priority, clinical_notes: labForm.clinical_notes || null, ordered_by: user!.id,
-      } as never);
+      }, orderFacilityId);
       if (error) throw error;
     },
     onSuccess: async () => {
@@ -228,12 +233,12 @@ function VisitDetail() {
   const addImg = useMutation({
     mutationFn: async () => {
       if (!visit.data) throw new Error("No visit");
-      const { error } = await supabase.from("imaging_orders" as never).insert({
+      const { error } = await insertWithFacility("imaging_orders", {
         visit_id: visitId, patient_id: visit.data.patient_id,
         modality: imgForm.modality, body_part: imgForm.body_part || null,
         clinical_question: imgForm.clinical_question || null, priority: imgForm.priority,
         ordered_by: user!.id,
-      } as never);
+      }, orderFacilityId);
       if (error) throw error;
     },
     onSuccess: async () => {

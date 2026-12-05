@@ -1,6 +1,8 @@
 # Architecture rules
 - Facility selection is provided once beneath AuthProvider; workspace query keys include the selected facility to avoid cross-branch cache reuse.
-- Operational records are scoped through their authoritative encounter or patient relationship until direct facility columns are available.
+- Operational records are branch-scoped in `operationalScope` by plain owner lookups after the rows load (own facility, then visit, then patient; untagged owners stay visible), never by filters on embedded relations; this keeps requests valid on databases whose schema differs.
+- Order inserts go through `insertWithFacility`, which retries untagged only when the table has no facility column, so tagging can never block ordering.
+- Lab, radiology and pharmacy worklists default to all unfinished work regardless of date plus today's finished work; rules live in `src/lib/worklist-rules.ts`.
 - Facility administration uses authenticated server functions and database-side administrator checks; subscription flags never grant clinical permissions.
 - Facility query-filter construction lives in a browser-safe pure helper so ownership rules can be tested without session or database access.
 - HR onboarding and final leave decisions use authenticated server wrappers over database-authorized transactional RPCs; one BEFORE trigger owns leave accounting so neither approval screen can deduct twice.

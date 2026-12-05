@@ -1,5 +1,6 @@
 import { useFacility } from "@/components/facility-context";
-import { operationalScope, facilityOrLegacyFilter } from "@/lib/facility-scope";
+import { operationalScope, facilityOrLegacyFilter, fetchInChunks } from "@/lib/facility-scope";
+import { showPrescriptionOnWorklist } from "@/lib/worklist-rules";
 import { createFileRoute } from "@tanstack/react-router";
 import { Pager, usePager } from "@/components/pager";
 import { useState, useMemo } from "react";
@@ -19,7 +20,7 @@ import { WorkflowChip } from "@/components/workflow-chip";
 import { useEncounterMap, encounterCounts, type EncounterFilter } from "@/hooks/use-encounter";
 import { EncounterTabs } from "@/components/encounter-tabs";
 import { RefillQueue } from "@/components/chronic/refill-queue";
-import { isSearching, startOfTodayISO, TODAY_EMPTY_MESSAGE } from "@/lib/today-scope";
+import { isSearching, startOfTodayISO } from "@/lib/today-scope";
 
 export const Route = createFileRoute("/_authenticated/pharmacy")({ head: () => ({ meta: [{ title: "Pharmacy | Litu Vault" }, { name: "description", content: "Pharmacy workspace for the selected healthcare facility." }, { property: "og:title", content: "Pharmacy | Litu Vault" }, { property: "og:description", content: "Pharmacy workspace for the selected healthcare facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }), component: () => <RoleGate path="/pharmacy"><PharmacyPortal /></RoleGate> });
 
@@ -41,8 +42,8 @@ function PharmacyPortal() {
 
   const term = search.trim();
   const searching = isSearching(term);
-  // Default: only today's prescriptions. Older ones are reachable via search
-  // (patient name / MRN / medication) — history is never bulk-loaded.
+  // Default: every prescription still waiting to be dispensed, whatever its date, plus today's
+  // dispensed ones. Older dispensed history is reachable via search (patient name / MRN / medication).
   const rx = useQuery({ queryKey: ["pharm-rx", facilityId, searching ? term.toLowerCase() : "today"], queryFn: async () => {
     if (searching) {
       const like = `%${term}%`;
@@ -51,7 +52,7 @@ function PharmacyPortal() {
       const pids = ((pts as unknown as { id: string }[]) ?? []).map((p) => p.id);
       let vids: string[] = [];
       if (pids.length) {
-        const { data: vs } = await supabase.from("visits" as never).select("id").eq("facility_id", facilityId).in("patient_id", pids as never).limit(500);
+        const { data: vs } = await supabase.from("visits" as never).select("id").or(facilityOrLegacyFilter(facilityId)).in("patient_id", pids as never).limit(500);
         vids = ((vs as unknown as { id: string }[]) ?? []).map((v) => v.id);
       }
       const byMed = await operationalScope("prescriptions", facilityId).ilike("medication", like).order("created_at", { ascending: false }).limit(100);
@@ -66,13 +67,13 @@ function PharmacyPortal() {
       [...byPatient, ...((byMed.data as unknown as Rx[]) ?? [])].forEach((r) => map.set(r.id, r));
       return Array.from(map.values()).sort((a, b) => b.created_at.localeCompare(a.created_at));
     }
-    const { data, error } = await operationalScope("prescriptions", facilityId).gte("created_at", startOfTodayISO()).order("created_at", { ascending: false }).limit(300);
+    const { data, error } = await operationalScope("prescriptions", facilityId).order("created_at", { ascending: false }).limit(500);
     if (error) throw error; return (data as unknown as Rx[]) ?? [];
   }});
   const rxIds = (rx.data ?? []).map((r) => r.id);
   const dispenses = useQuery({ queryKey: ["pharm-disp", facilityId, rxIds.join(",")], enabled: rxIds.length > 0, queryFn: async () => {
-    const { data, error } = await supabase.from("pharmacy_dispenses" as never).select("*").in("prescription_id", rxIds as never).order("dispensed_at", { ascending: false }).limit(1000);
-    if (error) throw error; return (data as unknown as Dispense[]) ?? [];
+    const rows = await fetchInChunks<Dispense>("pharmacy_dispenses", "prescription_id", rxIds);
+    return rows.sort((a, b) => String(b.dispensed_at).localeCompare(String(a.dispensed_at)));
   }});
   const inv = useQuery({ queryKey: ["pharm-inv", facilityId], queryFn: async () => {
     const { data, error } = await operationalScope("inventory_items", facilityId).order("name");
@@ -83,13 +84,11 @@ function PharmacyPortal() {
   const visitPatients = useQuery({
     queryKey: ["pharm-visit-patients", facilityId, visitIds.join(",")], enabled: visitIds.length > 0,
     queryFn: async () => {
-      const { data } = await supabase.from("visits" as never).select("id, patient_id").in("id", visitIds as never);
-      const vs = (data as unknown as { id: string; patient_id: string }[]) ?? [];
+      const vs = await fetchInChunks<{ id: string; patient_id: string }>("visits", "id", visitIds, "id, patient_id");
       const pids = Array.from(new Set(vs.map((v) => v.patient_id).filter(Boolean)));
       const names: Record<string, { name: string; mrn: string | null }> = {};
       if (pids.length) {
-        const { data: ps } = await supabase.from("patients" as never).select("id, full_name, medical_record_number").in("id", pids as never);
-        ((ps as unknown as { id: string; full_name: string; medical_record_number: string | null }[]) ?? [])
+        (await fetchInChunks<{ id: string; full_name: string; medical_record_number: string | null }>("patients", "id", pids, "id, full_name, medical_record_number"))
           .forEach((p) => { names[p.id] = { name: p.full_name, mrn: p.medical_record_number }; });
       }
       return vs.map((v) => ({ ...v, patient: names[v.patient_id] ?? null }));
@@ -170,13 +169,20 @@ function PharmacyPortal() {
   const lowStock = inv.data?.filter((i) => i.quantity <= i.reorder_threshold) ?? [];
 
   const statusOf = (r: Rx) => dispenses.data?.find((d) => d.prescription_id === r.id) ? "dispensed" : "pending";
+  // Worklist rows: all undispensed prescriptions plus today's dispensed ones; a search shows everything it finds.
+  const worklist = useMemo(() => {
+    const rows = rx.data ?? [];
+    if (searching) return rows;
+    const today = startOfTodayISO();
+    return rows.filter((r) => showPrescriptionOnWorklist(r, dispenses.data?.find((d) => d.prescription_id === r.id)?.dispensed_at, today));
+  }, [rx.data, dispenses.data, searching]);
   const encCounts = useMemo(
-    () => encounterCounts(rx.data ?? [], encMap.data?.inpatientVisitIds),
-    [rx.data, encMap.data?.inpatientVisitIds],
+    () => encounterCounts(worklist, encMap.data?.inpatientVisitIds),
+    [worklist, encMap.data?.inpatientVisitIds],
   );
   const filtered = useMemo(() => {
     const inp = encMap.data?.inpatientVisitIds;
-    return (rx.data ?? []).filter((r) => {
+    return worklist.filter((r) => {
       const s = statusOf(r);
       if (filter !== "all" && s !== filter) return false;
       if (encFilter !== "all") {
@@ -186,7 +192,7 @@ function PharmacyPortal() {
       }
       return true;
     });
-  }, [rx.data, dispenses.data, filter, encFilter, search, encMap.data?.inpatientVisitIds]); // eslint-disable-line
+  }, [worklist, dispenses.data, filter, encFilter, search, encMap.data?.inpatientVisitIds]); // eslint-disable-line
 
   const pager = usePager(filtered, 20);
   const selected = filtered.find((r) => r.id === selectedId) ?? filtered[0] ?? null;
@@ -194,9 +200,9 @@ function PharmacyPortal() {
   const selPid = selected && patientFor(selected.visit_id);
 
   return (
-    <div className="grid h-[calc(100vh-8rem)] gap-4 lg:grid-cols-[360px_1fr]">
-      {/* LEFT PANEL: queue + filters + low stock + stock requests */}
-      <div className="flex min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="flex flex-col gap-4">
+      {/* TOP: alerts, refills, then filters across the page with the queue beneath */}
+      <div className="flex flex-col gap-3">
         {lowStock.length > 0 && (
           <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-xs">
             <div className="flex items-center gap-1 font-medium"><AlertTriangle className="h-3 w-3 text-amber-600" /> {lowStock.length} low-stock alerts</div>
@@ -205,35 +211,35 @@ function PharmacyPortal() {
         {/* Stock requests now live in the global Orders area */}
         <RefillQueue />
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-card">
-          <div className="border-b p-3">
+        <div className="rounded-lg border bg-card">
+          <div className="flex flex-wrap items-center gap-2 border-b p-3">
             <div className="flex items-center gap-2 font-semibold"><Pill className="h-4 w-4 text-rose-500" /> Prescription queue</div>
-            <div className="mt-2">
+            <div className="w-full sm:w-80">
               <EncounterTabs value={encFilter} onChange={setEncFilter} counts={encCounts} />
             </div>
-            <div className="relative mt-2">
+            <div className="relative min-w-48 flex-1">
               <Search className="absolute left-2 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search patient, MRN or drug (older records)" className="h-8 pl-7 text-xs" />
             </div>
-            <div className="mt-2 flex gap-1 text-xs">
+            <div className="flex w-full gap-1 text-xs sm:w-64">
               {(["pending","dispensed","all"] as const).map((f) => (
                 <button key={f} onClick={() => setFilter(f)}
                   className={`flex-1 rounded px-2 py-1 capitalize transition ${filter===f ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-muted/70"}`}>{f}</button>
               ))}
             </div>
           </div>
-          <div className="flex-1 overflow-auto">
-{pager.total === 0 && <div className="p-4 text-xs text-muted-foreground">{searching ? "No matching prescriptions." : TODAY_EMPTY_MESSAGE}</div>}
+          <div className="grid max-h-72 gap-2 overflow-auto p-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {pager.total === 0 && <div className="col-span-full p-1 text-xs text-muted-foreground">{searching ? "No matching prescriptions." : "No prescriptions waiting. Search to find older dispensed ones."}</div>}
             {pager.slice.map((r) => {
               const active = r.id === selected?.id;
               const s = statusOf(r);
               return (
                 <button key={r.id} onClick={() => setSelectedId(r.id)}
-                  className={`flex w-full flex-col gap-0.5 border-l-4 border-b p-3 text-left text-xs transition ${
-                    active ? "bg-accent border-l-primary" : "border-l-transparent hover:bg-accent/40"
+                  className={`flex w-full min-w-0 flex-col gap-0.5 rounded-md border border-l-4 p-3 text-left text-xs transition ${
+                    active ? "bg-accent border-l-primary" : "hover:bg-accent/40"
                   }`}>
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium text-sm">{r.medication}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-medium text-sm">{r.medication}</span>
                     <WorkflowChip status={s} />
                   </div>
                   <span className="font-medium text-foreground">{patientInfo(r.visit_id)?.name ?? "Unknown patient"}{patientInfo(r.visit_id)?.mrn ? ` · ${patientInfo(r.visit_id)?.mrn}` : ""}</span>
@@ -241,13 +247,13 @@ function PharmacyPortal() {
                 </button>
               );
             })}
-            <Pager {...pager} label="prescriptions" />
           </div>
+          <Pager {...pager} label="prescriptions" />
         </div>
       </div>
 
-      {/* RIGHT: selected prescription */}
-      <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border bg-card">
+      {/* BELOW: selected prescription, full width */}
+      <div className="flex min-h-64 flex-col rounded-lg border bg-card">
         {!selected ? (
           <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Select a prescription.</div>
         ) : (
@@ -255,7 +261,7 @@ function PharmacyPortal() {
             <div className="flex items-center justify-between border-b bg-muted/30 p-4">
               <div>
                 <div className="text-lg font-semibold">{selected.medication}</div>
-                <div className="text-xs text-muted-foreground">{new Date(selected.created_at).toLocaleString("en-GB")}</div>
+                <div className="text-xs text-muted-foreground">{patientInfo(selected.visit_id)?.name ?? "Unknown patient"}{patientInfo(selected.visit_id)?.mrn ? ` · ${patientInfo(selected.visit_id)?.mrn}` : ""} · {new Date(selected.created_at).toLocaleString("en-GB")}</div>
               </div>
               <WorkflowChip status={selDispense ? "dispensed" : "pending"} />
             </div>

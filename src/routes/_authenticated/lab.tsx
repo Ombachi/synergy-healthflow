@@ -1,5 +1,6 @@
 import { useFacility } from "@/components/facility-context";
-import { operationalScope, facilityOrLegacyFilter } from "@/lib/facility-scope";
+import { operationalScope, facilityOrLegacyFilter, fetchInChunks } from "@/lib/facility-scope";
+import { LAB_DONE, openOrTodayFilter } from "@/lib/worklist-rules";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -46,7 +47,7 @@ function LabPortal() {
 
   const term = search.trim();
   const searching = isSearching(term);
-  // Default: today's orders only; history reachable through patient search.
+  // Default: every order still waiting, whatever its date, plus today's finished ones; older finished work via search.
   const orders = useQuery({ queryKey: ["lab-orders", facilityId, searching ? term.toLowerCase() : "today"], queryFn: async () => {
     if (searching) {
       const like = `%${term}%`;
@@ -60,7 +61,7 @@ function LabPortal() {
       const { data, error } = await operationalScope("lab_orders", facilityId).or(ors.join(",")).order("created_at", { ascending: false }).limit(200);
       if (error) throw error; return (data as unknown as Order[]) ?? [];
     }
-    const { data, error } = await operationalScope("lab_orders", facilityId).gte("created_at", startOfTodayISO()).order("created_at", { ascending: false });
+    const { data, error } = await operationalScope("lab_orders", facilityId).or(openOrTodayFilter(LAB_DONE, startOfTodayISO())).order("created_at", { ascending: false }).limit(500);
     if (error) throw error; return (data as unknown as Order[]) ?? [];
   }});
   const tests = useQuery({ queryKey: ["lab-tests", facilityId], queryFn: async () => {
@@ -69,17 +70,14 @@ function LabPortal() {
   }});
   const orderPids = Array.from(new Set((orders.data ?? []).map((o) => o.patient_id).filter(Boolean)));
   const patients = useQuery({ queryKey: ["lab-patients", facilityId, orderPids.join(",")], enabled: orderPids.length > 0, queryFn: async () => {
-    const { data, error } = await supabase.from("patients" as never).select("id, full_name").in("id", orderPids as never);
-    if (error) throw error; return (data as unknown as Patient[]) ?? [];
+    return fetchInChunks<Patient>("patients", "id", orderPids, "id, full_name");
   }});
   const orderIds = (orders.data ?? []).map((o) => o.id);
   const samples = useQuery({ queryKey: ["lab-samples-all", facilityId, orderIds.join(",")], enabled: orderIds.length > 0, queryFn: async () => {
-    const { data, error } = await supabase.from("lab_samples" as never).select("*").in("order_id", orderIds as never);
-    if (error) throw error; return (data as unknown as Sample[]) ?? [];
+    return fetchInChunks<Sample>("lab_samples", "order_id", orderIds);
   }});
   const allValues = useQuery({ queryKey: ["lab-values-all", facilityId, orderIds.join(",")], enabled: orderIds.length > 0, queryFn: async () => {
-    const { data, error } = await supabase.from("lab_result_values" as never).select("*").in("order_id", orderIds as never);
-    if (error) throw error; return (data as unknown as ValueRow[]) ?? [];
+    return fetchInChunks<ValueRow>("lab_result_values", "order_id", orderIds);
   }});
 
   const testName = (id: string) => tests.data?.find((t) => t.id === id)?.name ?? "—";
@@ -273,36 +271,36 @@ function LabPortal() {
   });
 
   return (
-    <div className="grid h-[calc(100vh-8rem)] gap-4 lg:grid-cols-[360px_1fr]">
-      <div className="flex min-h-0 flex-col gap-4 overflow-hidden">
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-card">
-          <div className="border-b p-3">
+    <div className="flex flex-col gap-4">
+      <div>
+        <div className="rounded-lg border bg-card">
+          <div className="flex flex-wrap items-center gap-2 border-b p-3">
             <div className="flex items-center gap-2 font-semibold"><FlaskConical className="h-4 w-4 text-emerald-600" /> Lab queue</div>
-            <div className="mt-2 relative">
-              <Search className="absolute left-2 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-              <Input placeholder="Search test or patient..." value={search} onChange={(e)=>setSearch(e.target.value)} className="h-8 pl-7 text-xs" />
-            </div>
-            <div className="mt-2">
+            <div className="w-full sm:w-80">
               <EncounterTabs value={encFilter} onChange={setEncFilter} counts={encCounts} />
             </div>
-            <div className="mt-2 flex gap-1 text-xs">
+            <div className="relative min-w-48 flex-1">
+              <Search className="absolute left-2 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+              <Input placeholder="Search test or patient (older records)..." value={search} onChange={(e)=>setSearch(e.target.value)} className="h-8 pl-7 text-xs" />
+            </div>
+            <div className="flex w-full gap-1 text-xs sm:w-80">
               {(["pending","collected","resulted","all"] as const).map((f) => (
                 <button key={f} onClick={() => setFilter(f)}
                   className={`flex-1 rounded px-2 py-1 capitalize transition ${filter===f ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-muted/70"}`}>{f}</button>
               ))}
             </div>
           </div>
-          <div className="flex-1 overflow-auto">
-            {filtered.length === 0 && <div className="p-4 text-xs text-muted-foreground">No orders.</div>}
+          <div className="grid max-h-72 gap-2 overflow-auto p-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {filtered.length === 0 && <div className="col-span-full p-1 text-xs text-muted-foreground">{searching ? "No matching orders." : "No lab orders waiting. Search to find older results."}</div>}
             {filtered.map((o) => {
               const active = o.id === selected?.id;
               return (
                 <button key={o.id} onClick={() => setSelectedId(o.id)}
-                  className={`flex w-full flex-col gap-0.5 border-l-4 border-b p-3 text-left text-xs transition ${
-                    active ? "bg-accent border-l-primary" : "border-l-transparent hover:bg-accent/40"
+                  className={`flex w-full min-w-0 flex-col gap-0.5 rounded-md border border-l-4 p-3 text-left text-xs transition ${
+                    active ? "bg-accent border-l-primary" : "hover:bg-accent/40"
                   }`}>
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium text-sm">{testName(o.test_id)}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-medium text-sm">{testName(o.test_id)}</span>
                     <WorkflowChip status={o.status} />
                   </div>
                   <span className="text-muted-foreground">{patientName(o.patient_id)} · {o.priority}</span>
@@ -313,7 +311,7 @@ function LabPortal() {
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border bg-card">
+      <div className="flex min-h-64 flex-col rounded-lg border bg-card">
         {!selected ? (
           <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Select a lab order.</div>
         ) : (

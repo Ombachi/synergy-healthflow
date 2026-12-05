@@ -6,6 +6,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { WorkflowChip } from "@/components/workflow-chip";
 import { isVisitFinished } from "@/lib/visit-lifecycle";
+import { useFacility } from "@/components/facility-context";
+import { operationalScope } from "@/lib/facility-scope";
+import { isActiveAdmission } from "@/lib/facility-filter";
 
 interface QueueEntry { id: string; visit_id: string; priority: number; entered_at: string }
 interface Visit { id: string; patient_id: string; status: string | null; current_stage: string | null; triage_level: string | null; chief_complaint: string | null; reason: string | null; assigned_doctor_id: string | null }
@@ -27,12 +30,26 @@ function ageOf(dob: string | null) {
   return `${y}y`;
 }
 
-type DocView = "waiting" | "seen" | "completed" | "results" | "assigned";
+type DocView = "waiting" | "seen" | "completed" | "results" | "assigned" | "inpatients";
+interface Inpatient { id: string; patient_id: string; visit_id: string | null; admitted_at: string | null; discharged_at: string | null; status: string | null; primary_diagnosis?: string | null; admission_reason?: string | null }
 
 export function DoctorStation() {
   const { user } = useAuth();
   const qc = useQueryClient();
+  const { activeFacility } = useFacility();
   const [view, setView] = useState<DocView>("waiting");
+
+  // Admitted patients never sit in the outpatient queue, so ward rounds load them from current admissions.
+  const inpatients = useQuery({
+    queryKey: ["doc-inpatients", activeFacility.id],
+    enabled: !!user,
+    queryFn: async () => {
+      const { data, error } = await operationalScope("admissions", activeFacility.id)
+        .is("discharged_at", null).order("admitted_at", { ascending: false });
+      if (error) throw error;
+      return ((data as unknown as Inpatient[]) ?? []).filter(isActiveAdmission);
+    },
+  });
 
   const queue = useQuery({
     queryKey: ["doc-queue", user?.id],
@@ -209,7 +226,7 @@ export function DoctorStation() {
 
   // Names for visits that are not in the live queue
   const extraPatientIds = Array.from(new Set([
-    ...(seenToday.data ?? []), ...(completedVisits.data ?? []), ...(assignedVisits.data ?? []),
+    ...(seenToday.data ?? []), ...(completedVisits.data ?? []), ...(assignedVisits.data ?? []), ...(inpatients.data ?? []),
   ].map((v) => v.patient_id)));
   const extraPatients = useQuery({
     queryKey: ["doc-extra-patients", extraPatientIds.join(",")],
@@ -240,12 +257,13 @@ export function DoctorStation() {
       </div>
 
       {/* Interactive KPI widgets */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <KPIWidget label="Patients waiting" value={myQueue.length} tone="amber" active={view === "waiting"} onClick={() => setView("waiting")} />
         <KPIWidget label="Seen today" value={seenToday.data?.length ?? "—"} tone="sky" active={view === "seen"} onClick={() => setView("seen")} />
         <KPIWidget label="Completed" value={completedVisits.data?.length ?? "—"} tone="emerald" active={view === "completed"} onClick={() => setView("completed")} />
         <KPIWidget label="Pending results" value={pendingCount} tone="rose" active={view === "results"} onClick={() => setView("results")} />
         <KPIWidget label="Assigned queue" value={assignedVisits.data?.length ?? myQueue.length} tone="violet" active={view === "assigned"} onClick={() => setView("assigned")} />
+        <KPIWidget label="Inpatients (ward rounds)" value={inpatients.isError ? "!" : inpatients.data?.length ?? "—"} tone="sky" active={view === "inpatients"} onClick={() => setView("inpatients")} />
       </div>
 
       {view !== "waiting" && (
@@ -312,6 +330,47 @@ export function DoctorStation() {
       )}
       {view === "assigned" && (
         <VisitList title="Assigned to me" rows={assignedVisits.data ?? []} nameOf={nameOf} mrnOf={mrnOf} />
+      )}
+      {view === "inpatients" && (
+        <div className="overflow-hidden rounded-lg border bg-card">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
+            <span className="text-sm font-medium">Admitted patients — ward rounds</span>
+            <Link to="/my-inpatients" className="text-xs text-primary underline">Open full inpatient list</Link>
+          </div>
+          {inpatients.isError ? (
+            <div className="p-6 text-center text-sm text-destructive">
+              Admitted patients could not be loaded: {inpatients.error instanceof Error ? inpatients.error.message : "unknown error"}
+            </div>
+          ) : (inpatients.data ?? []).length === 0 ? (
+            <div className="p-8 text-center text-sm text-muted-foreground">{inpatients.isLoading ? "Loading…" : "No patients are currently admitted."}</div>
+          ) : (
+            <ul className="divide-y">
+              {(inpatients.data ?? []).map((a) => {
+                const row = (
+                  <div className="flex items-center gap-3 px-4 py-3 hover:bg-muted/50">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{nameOf(a.patient_id)}</div>
+                      <div className="truncate text-xs text-muted-foreground">
+                        MRN {mrnOf(a.patient_id)} · {a.primary_diagnosis ?? a.admission_reason ?? "No diagnosis recorded"}
+                      </div>
+                    </div>
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      Admitted {a.admitted_at ? new Date(a.admitted_at).toLocaleDateString("en-GB") : "—"}
+                    </span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  </div>
+                );
+                return (
+                  <li key={a.id}>
+                    {a.visit_id
+                      ? <Link to="/visits/$visitId" params={{ visitId: a.visit_id }}>{row}</Link>
+                      : <Link to="/my-inpatients">{row}</Link>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
       )}
       {view === "results" && (
         <div className="space-y-4">
