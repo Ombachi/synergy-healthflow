@@ -17,3 +17,4 @@
 - Service catalog and inventory audit are facility-admin branch operations, not platform-admin pages; superadmin governs facilities and users only.
 - Inpatient lists, pickers and encounter classification share the browser-safe admission lifecycle helper and encounter-owned facility scope, so legacy status imports cannot diverge across workspaces.
 - Patient-only workspace roles are resolved without staff membership; patient record ownership and database access rules remain responsible for private self-service data.
+- Inpatient/outpatient classification of orders and lab search matching live in the browser-safe `src/lib/encounter-type.ts`; an order is inpatient by admission visit or by currently admitted patient, so admissions saved without a visit still classify correctly, and worklist encounter tabs default to "all".

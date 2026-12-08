@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { WorkflowChip } from "@/components/workflow-chip";
 import { stockCategoryFilter } from "@/lib/stock-category";
+import { fetchInChunks } from "@/lib/facility-scope";
 
 interface InvItem { id: string; name: string; quantity: number; category: string | null }
 interface Req { id: string; department: string | null; status: string; notes: string | null; created_at: string; requester_id: string }
@@ -67,6 +68,14 @@ export function StockRequestForm({ department, categoryHint }: { department: "la
     },
   });
 
+  // Names for the history come straight from the stock list by ID, so they show whatever the picker is filtered to.
+  const historyItemIds = Array.from(new Set((reqItems.data ?? []).map((x) => x.item_id).filter(Boolean))).sort();
+  const historyNames = useQuery({
+    queryKey: ["sr-item-names", historyItemIds.join(",")],
+    enabled: historyItemIds.length > 0,
+    queryFn: () => fetchInChunks<{ id: string; name: string }>("inventory_items", "id", historyItemIds, "id, name"),
+  });
+
   const submit = useMutation({
     mutationFn: async () => {
       const cleaned = lines.filter((l) => l.item_id && l.qty > 0);
@@ -89,7 +98,9 @@ export function StockRequestForm({ department, categoryHint }: { department: "la
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const itemName = (id: string) => items.data?.find((i) => i.id === id)?.name ?? id.slice(0, 8);
+  const itemName = (id: string) =>
+    historyNames.data?.find((i) => i.id === id)?.name ?? items.data?.find((i) => i.id === id)?.name
+    ?? (historyNames.isLoading ? "Loading item…" : "Item removed from stock list");
 
   return (
     <div className="rounded-lg border bg-card">

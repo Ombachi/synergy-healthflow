@@ -18,6 +18,7 @@ import { WorkflowChip } from "@/components/workflow-chip";
 import { useEncounterMap, encounterCounts, type EncounterFilter } from "@/hooks/use-encounter";
 import { EncounterTabs } from "@/components/encounter-tabs";
 import { isSearching, startOfTodayISO } from "@/lib/today-scope";
+import { isInpatientRow, catalogTestMatches, safeSearchTerm } from "@/lib/encounter-type";
 import { DEFAULT_PANIC_RANGES, panicFlag, type PanicRange } from "@/lib/lab-panic";
 
 function PanicBadge() {
@@ -41,7 +42,7 @@ function LabPortal() {
   const canWork = hasAnyRole(["lab_tech", "admin"]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "pending" | "collected" | "resulted">("pending");
-  const [encFilter, setEncFilter] = useState<EncounterFilter>("outpatient");
+  const [encFilter, setEncFilter] = useState<EncounterFilter>("all");
   const [search, setSearch] = useState("");
   const encMap = useEncounterMap();
 
@@ -50,16 +51,29 @@ function LabPortal() {
   // Default: every order still waiting, whatever its date, plus today's finished ones; older finished work via search.
   const orders = useQuery({ queryKey: ["lab-orders", facilityId, searching ? term.toLowerCase() : "today"], queryFn: async () => {
     if (searching) {
-      const like = `%${term}%`;
+      const safe = safeSearchTerm(term);
+      if (!safe) return [];
+      const like = `%${safe}%`;
       const { data: pts } = await supabase.from("patients" as never).select("id").or(facilityOrLegacyFilter(facilityId))
         .or(`full_name.ilike.${like},medical_record_number.ilike.${like}`).limit(50);
       const pids = ((pts as unknown as { id: string }[]) ?? []).map((p) => p.id);
-      const { data: tst } = await supabase.from("lab_tests_catalog" as never).select("id").ilike("name", like).limit(50);
-      const tids = ((tst as unknown as { id: string }[]) ?? []).map((t) => t.id);
+      // Match tests by name, code or short name, whichever columns this database has.
+      const { data: cat } = await supabase.from("lab_tests_catalog" as never).select("*").limit(5000);
+      const tids = ((cat as unknown as ({ id: string } & Record<string, unknown>)[]) ?? [])
+        .filter((t) => catalogTestMatches(t, safe)).map((t) => t.id).slice(0, 100);
+      const found = new Map<string, Order>();
+      const keep = (rows: unknown) => ((rows as Order[] | null) ?? []).forEach((r) => found.set(r.id, r));
       const ors = [pids.length ? `patient_id.in.(${pids.join(",")})` : "", tids.length ? `test_id.in.(${tids.join(",")})` : ""].filter(Boolean);
-      if (!ors.length) return [];
-      const { data, error } = await operationalScope("lab_orders", facilityId).or(ors.join(",")).order("created_at", { ascending: false }).limit(200);
-      if (error) throw error; return (data as unknown as Order[]) ?? [];
+      if (ors.length) {
+        const { data, error } = await operationalScope("lab_orders", facilityId).or(ors.join(",")).order("created_at", { ascending: false }).limit(200);
+        if (error) throw error;
+        keep(data);
+      }
+      // Free text written on the order itself; a column this database lacks is simply skipped.
+      const byText = await Promise.all(["clinical_notes", "notes", "custom_test_name"].map((col) =>
+        operationalScope("lab_orders", facilityId).ilike(col, like).order("created_at", { ascending: false }).limit(200)));
+      byText.forEach((res) => { if (!res.error) keep(res.data); });
+      return [...found.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
     }
     const { data, error } = await operationalScope("lab_orders", facilityId).or(openOrTodayFilter(LAB_DONE, startOfTodayISO())).order("created_at", { ascending: false }).limit(500);
     if (error) throw error; return (data as unknown as Order[]) ?? [];
@@ -85,12 +99,11 @@ function LabPortal() {
   const patientName = (id: string) => patients.data?.find((p) => p.id === id)?.full_name ?? "—";
 
   const encCounts = useMemo(
-    () => encounterCounts(orders.data ?? [], encMap.data?.inpatientVisitIds),
-    [orders.data, encMap.data?.inpatientVisitIds],
+    () => encounterCounts(orders.data ?? [], encMap.data),
+    [orders.data, encMap.data],
   );
 
   const filtered = useMemo(() => {
-    const inp = encMap.data?.inpatientVisitIds;
     return (orders.data ?? []).filter((o) => {
       if (filter !== "all") {
         if (filter === "pending") {
@@ -98,13 +111,13 @@ function LabPortal() {
         } else if (o.status !== filter) return false;
       }
       if (encFilter !== "all") {
-        const isInp = !!(o.visit_id && inp?.has(o.visit_id));
+        const isInp = isInpatientRow(o, encMap.data);
         if (encFilter === "inpatient" && !isInp) return false;
         if (encFilter === "outpatient" && isInp) return false;
       }
       return true;
     });
-  }, [orders.data, filter, encFilter, search, tests.data, patients.data, encMap.data?.inpatientVisitIds]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [orders.data, filter, encFilter, search, tests.data, patients.data, encMap.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selected = filtered.find((o) => o.id === selectedId) ?? filtered[0] ?? null;
   const selSample = selected && samples.data?.find((s) => s.order_id === selected.id);

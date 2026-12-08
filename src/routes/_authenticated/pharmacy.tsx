@@ -17,6 +17,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { RoleGate } from "@/components/role-gate";
 // Stock requests moved to global navigation under Orders (/orders/stock-requests).
 import { WorkflowChip } from "@/components/workflow-chip";
+import { isInpatientRow } from "@/lib/encounter-type";
 import { useEncounterMap, encounterCounts, type EncounterFilter } from "@/hooks/use-encounter";
 import { EncounterTabs } from "@/components/encounter-tabs";
 import { RefillQueue } from "@/components/chronic/refill-queue";
@@ -36,7 +37,7 @@ function PharmacyPortal() {
   const canDispense = hasAnyRole(["pharmacist", "admin"]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "pending" | "dispensed">("pending");
-  const [encFilter, setEncFilter] = useState<EncounterFilter>("outpatient");
+  const [encFilter, setEncFilter] = useState<EncounterFilter>("all");
   const [search, setSearch] = useState("");
   const encMap = useEncounterMap();
 
@@ -177,22 +178,21 @@ function PharmacyPortal() {
     return rows.filter((r) => showPrescriptionOnWorklist(r, dispenses.data?.find((d) => d.prescription_id === r.id)?.dispensed_at, today));
   }, [rx.data, dispenses.data, searching]);
   const encCounts = useMemo(
-    () => encounterCounts(worklist, encMap.data?.inpatientVisitIds),
-    [worklist, encMap.data?.inpatientVisitIds],
+    () => encounterCounts(worklist.map((r) => ({ ...r, patient_id: patientFor(r.visit_id) ?? null })), encMap.data),
+    [worklist, encMap.data, visitPatients.data], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const filtered = useMemo(() => {
-    const inp = encMap.data?.inpatientVisitIds;
     return worklist.filter((r) => {
       const s = statusOf(r);
       if (filter !== "all" && s !== filter) return false;
       if (encFilter !== "all") {
-        const isInp = !!(r.visit_id && inp?.has(r.visit_id));
+        const isInp = isInpatientRow({ visit_id: r.visit_id, patient_id: patientFor(r.visit_id) ?? null }, encMap.data);
         if (encFilter === "inpatient" && !isInp) return false;
         if (encFilter === "outpatient" && isInp) return false;
       }
       return true;
     });
-  }, [worklist, dispenses.data, filter, encFilter, search, encMap.data?.inpatientVisitIds]); // eslint-disable-line
+  }, [worklist, dispenses.data, filter, encFilter, search, encMap.data, visitPatients.data]); // eslint-disable-line
 
   const pager = usePager(filtered, 20);
   const selected = filtered.find((r) => r.id === selectedId) ?? filtered[0] ?? null;

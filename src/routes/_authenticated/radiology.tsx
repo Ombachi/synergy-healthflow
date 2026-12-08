@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { RoleGate } from "@/components/role-gate";
+import { isInpatientRow } from "@/lib/encounter-type";
 import { useEncounterMap, encounterCounts, type EncounterFilter } from "@/hooks/use-encounter";
 import { EncounterTabs } from "@/components/encounter-tabs";
 import { Pager, usePager } from "@/components/pager";
@@ -32,7 +33,7 @@ function RadPortal() {
   const { user, hasAnyRole } = useAuth();
   const canWork = hasAnyRole(["radiologist", "admin"]);
   const encMap = useEncounterMap();
-  const [encFilter, setEncFilter] = useState<EncounterFilter>("outpatient");
+  const [encFilter, setEncFilter] = useState<EncounterFilter>("all");
 
   const [search, setSearch] = useState("");
   const term = search.trim();
@@ -148,17 +149,16 @@ function RadPortal() {
   const patientName = (id: string) => patients.data?.find((p) => p.id === id)?.full_name ?? "—";
 
   const encCounts = useMemo(
-    () => encounterCounts(orders.data ?? [], encMap.data?.inpatientVisitIds),
-    [orders.data, encMap.data?.inpatientVisitIds],
+    () => encounterCounts(orders.data ?? [], encMap.data),
+    [orders.data, encMap.data],
   );
   const filteredOrders = useMemo(() => {
-    const inp = encMap.data?.inpatientVisitIds;
     return (orders.data ?? []).filter((o) => {
       if (encFilter === "all") return true;
-      const isInp = !!(o.visit_id && inp?.has(o.visit_id));
+      const isInp = isInpatientRow(o, encMap.data);
       return encFilter === "inpatient" ? isInp : !isInp;
     });
-  }, [orders.data, encFilter, encMap.data?.inpatientVisitIds]);
+  }, [orders.data, encFilter, encMap.data]);
   const pager = usePager(filteredOrders, 20);
 
   // Templates matching the modality of the order being reported (fall back to all).

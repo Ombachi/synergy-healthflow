@@ -320,7 +320,7 @@ function VisitDetail() {
       const { error } = await supabase.from("discharge_summaries" as never).upsert(payload as never, { onConflict: "visit_id" } as never);
       if (error) throw error;
       if (finalize) {
-        await supabase.from("visits" as never).update({ status: "completed", closed_at: new Date().toISOString() } as never).eq("id", visitId);
+        await supabase.from("visits" as never).update({ status: "completed", current_stage: "completed", closed_at: new Date().toISOString() } as never).eq("id", visitId);
         await closeDoctorQueue(visitId, user?.id);
         // Aggregate unbilled services into an issued invoice (also enforced by a database trigger).
         const { error: billErr } = await supabase.rpc("checkout_visit" as never, { _visit_id: visitId } as never);
