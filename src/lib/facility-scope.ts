@@ -4,6 +4,7 @@ import {
   type OwnerLookup, type ScopedRow,
 } from "@/lib/facility-filter";
 export { requireFacilityId, facilityOrLegacyFilter } from "@/lib/facility-filter";
+import { NEW_ORDER_STATUS } from "@/lib/worklist-rules";
 
 /** Which parent records decide the branch of a row that carries no branch of its own. */
 const OWNERS: Record<string, { visit: boolean; patient: boolean }> = {
@@ -109,5 +110,16 @@ export async function insertWithFacility(table: string, row: Record<string, unkn
   if (!tag) return supabase.from(table as never).insert(row as never);
   const first = await supabase.from(table as never).insert({ ...row, facility_id: tag } as never);
   if (first.error && isMissingFacilityColumn(first.error)) return supabase.from(table as never).insert(row as never);
+  return first;
+}
+
+
+/**
+ * Saves a lab or imaging order with an explicit waiting status, so it never depends on a database default.
+ * If this database refuses that status value, the order is saved with the database's own default instead.
+ */
+export async function insertOrderWithFacility(table: string, row: Record<string, unknown>, facilityId: string | null | undefined) {
+  const first = await insertWithFacility(table, { status: NEW_ORDER_STATUS, ...row }, facilityId);
+  if (first.error && (first.error as { code?: string }).code === "23514") return insertWithFacility(table, row, facilityId);
   return first;
 }

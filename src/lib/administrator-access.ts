@@ -4,6 +4,11 @@ export function isPlatformAdministrator(roles: readonly AppRole[]): boolean {
   return roles.includes("superadmin");
 }
 
+/** The branch's own administrator; platform administrators are deliberately not included. */
+export function isBranchAdministrator(roles: readonly AppRole[]): boolean {
+  return roles.includes("facility_admin") || roles.includes("admin");
+}
+
 export function resolveWorkspaceRoles(globalRoles: AppRole[], memberships: { facility_id: string; role: AppRole | null }[], facilityId: string): AppRole[] {
   if (isPlatformAdministrator(globalRoles)) return ["superadmin"];
   // Patients are linked through their patient record, not staff memberships.

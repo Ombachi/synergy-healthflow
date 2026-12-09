@@ -1,6 +1,6 @@
 import { useFacility } from "@/components/facility-context";
 import { operationalScope, facilityOrLegacyFilter, fetchInChunks } from "@/lib/facility-scope";
-import { IMAGING_DONE, openOrTodayFilter } from "@/lib/worklist-rules";
+import { IMAGING_DONE, openOrTodayFilter, isAwaitingOrder } from "@/lib/worklist-rules";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -205,10 +205,10 @@ function RadPortal() {
                 </div>
                 <div className="col-span-4 text-xs text-muted-foreground">{o.clinical_question ?? "—"}</div>
                 <div className="col-span-2">
-                  <span className={`rounded px-2 py-0.5 text-xs ${o.status === "reported" ? "bg-green-500/10 text-green-700" : o.status === "scheduled" ? "bg-blue-500/10 text-blue-700" : "bg-amber-500/10 text-amber-700"}`}>{o.status}</span>
+                  <span className={`rounded px-2 py-0.5 text-xs ${o.status === "reported" ? "bg-green-500/10 text-green-700" : o.status === "scheduled" ? "bg-blue-500/10 text-blue-700" : "bg-amber-500/10 text-amber-700"}`}>{isAwaitingOrder(o.status) ? "pending" : o.status}</span>
                 </div>
                 <div className="col-span-3 flex justify-end gap-1">
-                  {canWork && o.status === "ordered" && <Button size="sm" variant="outline" onClick={() => schedule.mutate(o.id)}>Schedule</Button>}
+                  {canWork && isAwaitingOrder(o.status) && <Button size="sm" variant="outline" onClick={() => schedule.mutate(o.id)}>Schedule</Button>}
                   {canWork && o.status !== "reported" && (
                     <Button size="sm" onClick={() => openReport(o)}>Report</Button>
                   )}

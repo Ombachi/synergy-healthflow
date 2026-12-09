@@ -5,7 +5,7 @@ import { Pager, usePager } from "@/components/pager";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ClipboardList, Plus, BedDouble } from "lucide-react";
+import { ClipboardList, Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
@@ -29,15 +29,6 @@ interface Req {
   admission_id: string | null;
 }
 
-
-/** The patient's open encounter, so the stay joins the same visit and bill. */
-async function openVisitIdFor(patientId: string, facilityId: string): Promise<string | null> {
-  const { data } = await supabase.from("visits" as never).select("id")
-    .eq("patient_id", patientId).eq("status", "open")
-    .or(`facility_id.eq.${facilityId},facility_id.is.null`)
-    .order("created_at", { ascending: false }).limit(1);
-  return ((data as unknown as { id: string }[] | null) ?? [])[0]?.id ?? null;
-}
 
 function AdmissionsPage() {
   const { activeFacility } = useFacility();
@@ -65,14 +56,6 @@ function AdmissionsPage() {
       const { data } = await operationalScope("wards", facilityId, "id, name").order("name");
 
   return (data as unknown as { id: string; name: string }[]) ?? [];
-    },
-  });
-  const beds = useQuery({
-    queryKey: ["beds-free", facilityId],
-    queryFn: async () => {
-      const { data } = await operationalScope("beds", facilityId, "id, code, ward_id, status, bed_type").eq("status", "free");
-
-  return (data as unknown as { id: string; code: string; ward_id: string; status: string; bed_type: string }[]) ?? [];
     },
   });
   const patientSearch = useQuery({
@@ -116,38 +99,6 @@ function AdmissionsPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const allocate = useMutation({
-    mutationFn: async (r: Req) => {
-      // pick first free bed: preferred ward if set, matching bed_type
-      const candidates = (beds.data ?? []).filter((b) => {
-        if (r.preferred_ward_id && b.ward_id !== r.preferred_ward_id) return false;
-        if (r.requested_bed_type && b.bed_type !== r.requested_bed_type) return false;
-        return true;
-      });
-      const bed = candidates[0] ?? (beds.data ?? []).find((b) => !r.preferred_ward_id || b.ward_id === r.preferred_ward_id) ?? (beds.data ?? [])[0];
-      if (!bed) throw new Error("No free beds available");
-      const visitId = await openVisitIdFor(r.patient_id, facilityId);
-      const { data: adm, error: aErr } = await supabase.from("admissions" as never).insert({
-        patient_id: r.patient_id, visit_id: visitId, facility_id: facilityId, bed_id: bed.id, admission_reason: r.reason,
-        acuity: r.acuity, isolation_required: r.isolation_required, admitted_by: user?.id, status: "active",
-      } as never).select("id").single();
-      if (aErr) throw aErr;
-      const admId = (adm as { id: string }).id;
-      const { error: uErr } = await supabase.from("admission_requests" as never)
-        .update({ status: "allocated", admission_id: admId } as never).eq("id", r.id);
-      if (uErr) throw uErr;
-    },
-    onSuccess: () => {
-      toast.success("Bed allocated & patient admitted");
-      qc.invalidateQueries({ queryKey: ["adm-req"] });
-      qc.invalidateQueries({ queryKey: ["beds-free"] });
-      qc.invalidateQueries({ queryKey: ["haims-active-admissions"] });
-      qc.invalidateQueries({ queryKey: ["inpatients"] });
-      qc.invalidateQueries({ queryKey: ["encounter-map"] });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
   const cancel = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase.from("admission_requests" as never).update({ status: "cancelled" } as never).eq("id", id);
@@ -166,7 +117,7 @@ function AdmissionsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-semibold flex items-center gap-2"><ClipboardList className="h-6 w-6" /> Admission requests</h1>
-          <p className="text-sm text-muted-foreground">Request an admission, then allocate a bed to activate the inpatient stay.</p>
+          <p className="text-sm text-muted-foreground">Requests waiting for a doctor. The doctor admits the patient and picks the bed from the consultation screen.</p>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild><Button><Plus className="mr-1 h-4 w-4" />New request</Button></DialogTrigger>
@@ -246,9 +197,6 @@ function AdmissionsPage() {
                 <div className="text-xs text-muted-foreground truncate">{r.reason}</div>
               </div>
               <div className="flex gap-2">
-                <Button size="sm" onClick={() => allocate.mutate(r)} disabled={allocate.isPending}>
-                  <BedDouble className="mr-1 h-4 w-4" />Allocate bed
-                </Button>
                 <Button size="sm" variant="ghost" onClick={() => cancel.mutate(r.id)}>Cancel</Button>
               </div>
             </div>

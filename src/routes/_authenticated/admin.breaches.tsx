@@ -33,8 +33,8 @@ function BreachRegister() {
   const { hasAnyRole } = useAuth();
   const qc = useQueryClient();
   const [selected, setSelected] = useState<string | null>(null);
-  // Platform (superadmin) and branch (facility_admin) administrators both manage the breach register.
-  const allowed = hasAnyRole(["superadmin", "facility_admin", "admin"]);
+  // The breach register belongs to the branch administrator.
+  const allowed = hasAnyRole(["facility_admin", "admin"]);
 
   const incidents = useQuery({
     queryKey: ["breach-incidents"],

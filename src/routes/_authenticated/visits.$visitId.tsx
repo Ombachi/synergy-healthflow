@@ -1,6 +1,6 @@
 import { closeDoctorQueue } from "@/lib/visit-queue";
 import { useFacility } from "@/components/facility-context";
-import { insertWithFacility } from "@/lib/facility-scope";
+import { insertWithFacility, insertOrderWithFacility } from "@/lib/facility-scope";
 import { outpatientCloseBlockers } from "@/lib/discharge-rules";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
@@ -52,6 +52,8 @@ function VisitDetail() {
   const canEditVisit = hasAnyRole(["doctor", "nurse", "admin"]);
   const canClose = hasAnyRole(["doctor", "admin"]);
   const canOrder = hasAnyRole(["doctor", "admin"]);
+  // Admission is a doctor's decision, made only from this consultation screen.
+  const canAdmit = hasAnyRole(["doctor"]);
 
   const visit = useQuery({ queryKey: ["visit", visitId], queryFn: async () => {
     const { data, error } = await supabase.from("visits" as never).select("*").eq("id", visitId).maybeSingle();
@@ -215,7 +217,7 @@ function VisitDetail() {
     mutationFn: async () => {
       if (!labForm.test_id) throw new Error("Pick a test");
       if (!visit.data) throw new Error("No visit");
-      const { error } = await insertWithFacility("lab_orders", {
+      const { error } = await insertOrderWithFacility("lab_orders", {
         visit_id: visitId, patient_id: visit.data.patient_id, test_id: labForm.test_id,
         priority: labForm.priority, clinical_notes: labForm.clinical_notes || null, ordered_by: user!.id,
       }, orderFacilityId);
@@ -233,7 +235,7 @@ function VisitDetail() {
   const addImg = useMutation({
     mutationFn: async () => {
       if (!visit.data) throw new Error("No visit");
-      const { error } = await insertWithFacility("imaging_orders", {
+      const { error } = await insertOrderWithFacility("imaging_orders", {
         visit_id: visitId, patient_id: visit.data.patient_id,
         modality: imgForm.modality, body_part: imgForm.body_part || null,
         clinical_question: imgForm.clinical_question || null, priority: imgForm.priority,
@@ -450,7 +452,7 @@ function VisitDetail() {
           </div>
           <div className="flex flex-shrink-0 flex-wrap items-center justify-end gap-2">
             <AssignVisit visitId={v.id} assignedDoctorId={v.assigned_doctor_id} assignedNurseId={v.assigned_nurse_id} />
-            {canOrder && p && !admissionActive && <AdmitPatientButton visitId={v.id} patientName={p.full_name} disabled={finalized} />}
+            {canAdmit && p && !admissionActive && <AdmitPatientButton visitId={v.id} patientName={p.full_name} disabled={finalized} />}
             {canClose && p && <SickOffButton visitId={v.id} patientId={v.patient_id} patientName={p.full_name} mrn={p.medical_record_number} primaryDx={diagnoses.data?.find((d)=>d.is_primary)?.diagnosis ?? diagnoses.data?.[0]?.diagnosis ?? null} userId={user?.id ?? null} />}
             <Button variant="outline" size="sm" onClick={handleExport}><Download className="h-4 w-4" /> PDF</Button>
           </div>

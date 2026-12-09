@@ -5,7 +5,11 @@ import { isItemVisibleForRoles } from "./navigation-visibility";
 describe("admin sidebar boundaries", () => {
   it("keeps platform admin focused on administration", () => {
     assert.equal(isItemVisibleForRoles("/admin/facilities", "admin", ["superadmin"]), true);
-    assert.equal(isItemVisibleForRoles("/sla", "admin", ["superadmin"]), true);
+    for (const path of ["/users", "/audit", "/admin/errors"]) assert.equal(isItemVisibleForRoles(path, "admin", ["superadmin"]), true, path);
+    for (const path of ["/sla", "/admin/access-reviews", "/admin/breaches", "/admin/consent", "/admin/soft-deleted", "/admin/portal-invitations"]) {
+      assert.equal(isItemVisibleForRoles(path, "admin", ["superadmin"]), false, path);
+      assert.equal(isItemVisibleForRoles(path, "admin", ["facility_admin"]), true, path);
+    }
     assert.equal(isItemVisibleForRoles("/coming-soon/nursing-triage", "outpatient", ["superadmin"]), false);
   });
   it("gives facility admin branch operations but no platform provisioning", () => {

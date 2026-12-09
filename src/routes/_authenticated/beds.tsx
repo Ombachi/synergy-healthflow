@@ -3,12 +3,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { BedDouble, Plus, ArrowRightLeft, LogOut as LogOutIcon } from "lucide-react";
+import { BedDouble, Plus, ArrowRightLeft, LogOut as LogOutIcon, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -21,20 +22,11 @@ export const Route = createFileRoute("/_authenticated/beds")({
   component: () => <RoleGate path="/beds"><BedsPage /></RoleGate>,
 });
 
-interface Ward { id: string; name: string; code: string | null; department: string | null; daily_bed_rate_cents: number | null }
+interface Ward { id: string; name: string; code: string | null; department: string | null; notes?: string | null; daily_bed_rate_cents: number | null }
 interface Bed { id: string; ward_id: string; code: string; status: string }
 interface Patient { id: string; full_name: string; medical_record_number: string | null }
 interface Admission { id: string; patient_id: string; bed_id: string | null; admitted_at: string; status: string; admission_reason: string | null }
 
-
-/** The patient's open encounter, so the stay joins the same visit and bill. */
-async function openVisitIdFor(patientId: string, facilityId: string): Promise<string | null> {
-  const { data } = await supabase.from("visits" as never).select("id")
-    .eq("patient_id", patientId).eq("status", "open")
-    .or(`facility_id.eq.${facilityId},facility_id.is.null`)
-    .order("created_at", { ascending: false }).limit(1);
-  return ((data as unknown as { id: string }[] | null) ?? [])[0]?.id ?? null;
-}
 
 function BedsPage() {
   const qc = useQueryClient();
@@ -47,11 +39,10 @@ function BedsPage() {
   const [wardForm, setWardForm] = useState({ name: "", code: "", department: "" });
   const [bedOpen, setBedOpen] = useState(false);
   const [bedForm, setBedForm] = useState({ ward_id: "", code: "" });
-  const [admOpen, setAdmOpen] = useState(false);
-  const [admForm, setAdmForm] = useState({ patient_id: "", bed_id: "", reason: "" });
   const [transferFor, setTransferFor] = useState<Admission | null>(null);
   const [transferTo, setTransferTo] = useState("");
-  const [search, setSearch] = useState("");
+  const [editWard, setEditWard] = useState<Ward | null>(null);
+  const [editForm, setEditForm] = useState({ name: "", code: "", department: "", notes: "" });
 
   const wards = useQuery({ queryKey:["wards"], queryFn: async () => {
     const { data } = await supabase.from("wards" as never).select("*").order("name");
@@ -70,12 +61,6 @@ function BedsPage() {
     const { data } = await supabase.from("patients" as never).select("id, full_name, medical_record_number").in("id", pIds as never);
     return (data as unknown as Patient[]) ?? [];
   }});
-  const patientSearch = useQuery({ queryKey:["adm-psearch", search], enabled: search.trim().length>=2, queryFn: async () => {
-    const { data } = await supabase.from("patients" as never).select("id, full_name, medical_record_number")
-      .or(`full_name.ilike.%${search}%,medical_record_number.ilike.%${search}%`).limit(10);
-    return (data as unknown as Patient[]) ?? [];
-  }});
-
   const createWard = useMutation({
     mutationFn: async () => {
       const { error } = await supabase.from("wards" as never).insert({ name: wardForm.name, code: wardForm.code || null, department: wardForm.department || null } as never);
@@ -92,24 +77,24 @@ function BedsPage() {
     onSuccess: () => { toast.success("Bed added"); setBedOpen(false); setBedForm({ward_id:"",code:""}); qc.invalidateQueries({queryKey:["beds"]}); },
     onError: (e: Error) => toast.error(e.message),
   });
+  const updateWard = useMutation({
+    mutationFn: async () => {
+      if (!editWard) return;
+      const { error } = await supabase.from("wards" as never).update({
+        name: editForm.name.trim(), code: editForm.code.trim() || null,
+        department: editForm.department.trim() || null, notes: editForm.notes.trim() || null,
+      } as never).eq("id", editWard.id);
+      if (error) throw error;
+    },
+    onSuccess: () => { toast.success("Ward updated"); setEditWard(null); qc.invalidateQueries({ queryKey: ["wards"] }); qc.invalidateQueries({ queryKey: ["wards-with-availability"] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
   const saveRate = useMutation({
     mutationFn: async ({ wardId, cents }: { wardId: string; cents: number }) => {
       const { error } = await supabase.from("wards" as never).update({ daily_bed_rate_cents: cents } as never).eq("id", wardId);
       if (error) throw error;
     },
     onSuccess: () => { toast.success("Daily bed rate updated"); qc.invalidateQueries({ queryKey: ["wards"] }); },
-    onError: (e: Error) => toast.error(e.message),
-  });
-  const admit = useMutation({
-    mutationFn: async () => {
-      const visitId = await openVisitIdFor(admForm.patient_id, facilityId);
-      const { error } = await supabase.from("admissions" as never).insert({
-        patient_id: admForm.patient_id, visit_id: visitId, facility_id: facilityId, bed_id: admForm.bed_id, admission_reason: admForm.reason || null, admitted_by: user?.id,
-      } as never);
-      if (error) throw error;
-    },
-    onSuccess: () => { toast.success("Patient admitted"); setAdmOpen(false); setAdmForm({patient_id:"",bed_id:"",reason:""}); setSearch("");
-      qc.invalidateQueries({queryKey:["admissions"]}); qc.invalidateQueries({queryKey:["beds"]}); qc.invalidateQueries({queryKey:["inpatients"]}); },
     onError: (e: Error) => toast.error(e.message),
   });
   const discharge = useMutation({
@@ -146,7 +131,7 @@ function BedsPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-semibold flex items-center gap-2"><BedDouble className="h-6 w-6"/> Wards & beds</h1>
-          <p className="text-sm text-muted-foreground">Admit, transfer, discharge inpatients.</p>
+          <p className="text-sm text-muted-foreground">Ward census and bed status. Doctors admit patients from the consultation screen.</p>
         </div>
         <div className="flex gap-2">
           <Dialog open={wardOpen} onOpenChange={setWardOpen}>
@@ -177,37 +162,6 @@ function BedsPage() {
               <DialogFooter><Button onClick={()=>createBed.mutate()} disabled={!bedForm.ward_id || !bedForm.code}>Create</Button></DialogFooter>
             </DialogContent>
           </Dialog>
-          <Dialog open={admOpen} onOpenChange={setAdmOpen}>
-            <DialogTrigger asChild><Button size="sm"><Plus className="mr-1 h-4 w-4"/>Admit</Button></DialogTrigger>
-            <DialogContent>
-              <DialogHeader><DialogTitle>Admit patient</DialogTitle></DialogHeader>
-              <div className="grid gap-3">
-                <div><Label>Search patient</Label>
-                  <Input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name or MRN"/>
-                  <div className="mt-2 max-h-40 space-y-1 overflow-auto">
-                    {(patientSearch.data ?? []).map(p => (
-                      <button key={p.id} type="button"
-                        onClick={()=>{setAdmForm(f=>({...f,patient_id:p.id})); setSearch(p.full_name);}}
-                        className={`block w-full rounded border p-2 text-left text-sm ${admForm.patient_id===p.id?"bg-primary/10":""}`}>
-                        {p.full_name} <span className="text-muted-foreground">· {p.medical_record_number ?? "—"}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div><Label>Bed</Label>
-                  <Select value={admForm.bed_id} onValueChange={v=>setAdmForm(f=>({...f,bed_id:v}))}>
-                    <SelectTrigger><SelectValue placeholder="Choose free bed"/></SelectTrigger>
-                    <SelectContent>{freeBeds.map(b=>{
-                      const w = wards.data?.find(w=>w.id===b.ward_id);
-                      return <SelectItem key={b.id} value={b.id}>{w?.name} · {b.code}</SelectItem>;
-                    })}</SelectContent>
-                  </Select>
-                </div>
-                <div><Label>Reason</Label><Input value={admForm.reason} onChange={e=>setAdmForm(f=>({...f,reason:e.target.value}))}/></div>
-              </div>
-              <DialogFooter><Button onClick={()=>admit.mutate()} disabled={!admForm.patient_id || !admForm.bed_id}>Admit</Button></DialogFooter>
-            </DialogContent>
-          </Dialog>
         </div>
       </div>
 
@@ -219,8 +173,16 @@ function BedsPage() {
             <Card key={w.id}>
               <CardHeader className="pb-2">
                 <CardTitle className="flex items-center justify-between text-base">
-                  <span>{w.name}</span>
-                  <span className="text-sm text-muted-foreground">{occ}/{wb.length} occupied</span>
+                  <span className="min-w-0 truncate">{w.name}{w.code ? <span className="text-muted-foreground"> · {w.code}</span> : null}</span>
+                  <span className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground">
+                    {occ}/{wb.length} occupied
+                    {isAdmin && (
+                      <Button size="sm" variant="ghost" className="h-7 px-2" aria-label={`Edit ${w.name}`}
+                        onClick={() => { setEditWard(w); setEditForm({ name: w.name, code: w.code ?? "", department: w.department ?? "", notes: w.notes ?? "" }); }}>
+                        <Pencil className="h-3.5 w-3.5" /> Edit
+                      </Button>
+                    )}
+                  </span>
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -276,6 +238,22 @@ function BedsPage() {
         })}
         {(wards.data ?? []).length===0 && <p className="text-sm text-muted-foreground">No wards yet. Create one to get started.</p>}
       </div>
+
+      <Dialog open={!!editWard} onOpenChange={(o) => { if (!o) setEditWard(null); }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Edit ward</DialogTitle></DialogHeader>
+          <div className="grid gap-3">
+            <div><Label htmlFor="ward-edit-name">Name</Label><Input id="ward-edit-name" value={editForm.name} onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))} /></div>
+            <div><Label htmlFor="ward-edit-code">Code</Label><Input id="ward-edit-code" value={editForm.code} onChange={(e) => setEditForm((f) => ({ ...f, code: e.target.value }))} /></div>
+            <div><Label htmlFor="ward-edit-dept">Department</Label><Input id="ward-edit-dept" value={editForm.department} onChange={(e) => setEditForm((f) => ({ ...f, department: e.target.value }))} /></div>
+            <div><Label htmlFor="ward-edit-notes">Notes</Label><Textarea id="ward-edit-notes" rows={3} value={editForm.notes} onChange={(e) => setEditForm((f) => ({ ...f, notes: e.target.value }))} /></div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setEditWard(null)}>Cancel</Button>
+            <Button onClick={() => updateWard.mutate()} disabled={!editForm.name.trim() || updateWard.isPending}>{updateWard.isPending ? "Saving…" : "Save changes"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!transferFor} onOpenChange={(o)=>{ if (!o) { setTransferFor(null); setTransferTo(""); }}}>
         <DialogContent>

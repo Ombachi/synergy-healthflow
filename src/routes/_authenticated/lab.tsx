@@ -1,6 +1,6 @@
 import { useFacility } from "@/components/facility-context";
 import { operationalScope, facilityOrLegacyFilter, fetchInChunks } from "@/lib/facility-scope";
-import { LAB_DONE, openOrTodayFilter } from "@/lib/worklist-rules";
+import { LAB_DONE, openOrTodayFilter, isAwaitingOrder } from "@/lib/worklist-rules";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -107,7 +107,7 @@ function LabPortal() {
     return (orders.data ?? []).filter((o) => {
       if (filter !== "all") {
         if (filter === "pending") {
-          if (o.status !== "pending" && o.status !== "ordered") return false;
+          if (!isAwaitingOrder(o.status)) return false;
         } else if (o.status !== filter) return false;
       }
       if (encFilter !== "all") {

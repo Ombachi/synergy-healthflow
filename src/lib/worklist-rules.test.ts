@@ -1,13 +1,17 @@
 import { describe, test } from "node:test";
 import { strict as assert } from "node:assert";
-import { openOrTodayFilter, showPrescriptionOnWorklist, tripBucket, LAB_DONE, IMAGING_DONE } from "./worklist-rules";
+import { openOrTodayFilter, showPrescriptionOnWorklist, tripBucket, isAwaitingOrder, LAB_DONE, IMAGING_DONE } from "./worklist-rules";
 
 const TODAY = "2026-12-05T00:00:00.000Z";
 
 describe("department worklists", () => {
   test("lab and radiology keep pending orders from any date and add today's finished ones", () => {
-    assert.equal(openOrTodayFilter(LAB_DONE, TODAY), `status.not.in.(resulted,completed,cancelled),created_at.gte.${TODAY}`);
-    assert.equal(openOrTodayFilter(IMAGING_DONE, TODAY), `status.not.in.(reported,completed,cancelled),created_at.gte.${TODAY}`);
+    assert.equal(openOrTodayFilter(LAB_DONE, TODAY), `status.not.in.(resulted,completed,cancelled),status.is.null,created_at.gte.${TODAY}`);
+    assert.equal(openOrTodayFilter(IMAGING_DONE, TODAY), `status.not.in.(reported,completed,cancelled),status.is.null,created_at.gte.${TODAY}`);
+  });
+  test("an order with no status, or an older 'ordered' one, still counts as pending", () => {
+    for (const status of [null, undefined, "", "pending", "ordered", "Pending"]) assert.equal(isAwaitingOrder(status), true, String(status));
+    for (const status of ["collected", "scheduled", "resulted", "reported", "cancelled"]) assert.equal(isAwaitingOrder(status), false, status);
   });
   test("an undispensed prescription from an earlier day stays on the pharmacy list", () => {
     assert.equal(showPrescriptionOnWorklist({ created_at: "2026-11-20T09:00:00.000Z" }, null, TODAY), true);

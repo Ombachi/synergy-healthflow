@@ -10,10 +10,23 @@ describe("role and module access", () => {
     for (const path of ["/beds", "/nursing-station", "/ward-analytics"]) assert.equal(canAccess(path, ["facility_admin"]), true, path);
     assert.equal(canAccess("/beds", ["superadmin"]), false);
     assert.equal(canAccess("/facility/staff", ["facility_admin"]), true);
-    for (const path of ["/my-inpatients", "/admissions", "/visits", "/visits/abc", "/billing", "/lab", "/radiology", "/pharmacy"]) {
+    for (const path of ["/billing", "/cash-reconciliation", "/credit-notes", "/department/lab", "/sla", "/admin-kpi", "/audit"]) {
       assert.equal(canAccess(path, ["facility_admin"]), true, path);
-      assert.equal(isItemVisibleForRoles(path, "outpatient", ["facility_admin"]), true, path);
+    }
+    assert.equal(canAccess("/billing", ["superadmin"]), false);
+  });
+  it("keeps facility administrators out of clinical care", () => {
+    for (const path of ["/visits", "/visits/abc", "/my-inpatients", "/admissions", "/discharge-planning", "/lab", "/radiology", "/pharmacy", "/critical-results", "/queue"]) {
+      assert.equal(canAccess(path, ["facility_admin"]), false, path);
+      assert.equal(isItemVisibleForRoles(path, "outpatient", ["facility_admin"]), false, path);
       assert.equal(canAccess(path, ["superadmin"]), false, path);
+    }
+  });
+  it("limits platform administrators to facilities, users, audit and errors", () => {
+    for (const path of ["/admin/facilities", "/users", "/audit", "/admin/errors"]) assert.equal(canAccess(path, ["superadmin"]), true, path);
+    for (const path of ["/sla", "/admin/access-reviews", "/admin/breaches", "/admin/consent", "/admin/soft-deleted", "/admin/portal-invitations"]) {
+      assert.equal(canAccess(path, ["superadmin"]), false, path);
+      assert.equal(canAccess(path, ["facility_admin"]), true, path);
     }
     assert.equal(canAccess("/facility/staff", ["doctor"]), false);
     assert.equal(canAccess("/facility/staff", ["patient"]), false);

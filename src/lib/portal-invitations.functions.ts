@@ -17,35 +17,43 @@ function requestMeta() {
   };
 }
 
+/**
+ * Portal invitations belong to the branch: its administrator (or the legacy branch admin) manages them and
+ * reception may send single invitations. Platform administrators are not staff of any branch.
+ * `facilityIds` is the set of branches a facility administrator may act for; null keeps the legacy reach.
+ */
 async function assertStaff(context: { supabase: any; userId: string }) {
-  const { data: isAdmin } = await context.supabase.rpc("has_role", {
-    _user_id: context.userId,
-    _role: "admin",
-  });
-  const { data: isSuper } = await context.supabase.rpc("has_role", {
-    _user_id: context.userId,
-    _role: "superadmin",
-  });
-  const { data: isRecep } = await context.supabase.rpc("has_role", {
-    _user_id: context.userId,
-    _role: "receptionist",
-  });
-  if (!isAdmin && !isSuper && !isRecep) throw new Error("Forbidden");
-  return { isAdmin: !!isAdmin || !!isSuper };
+  const has = async (role: string) =>
+    !!(await context.supabase.rpc("has_role", { _user_id: context.userId, _role: role })).data;
+  const memberships = await context.supabase.from("user_facilities").select("facility_id, role").eq("user_id", context.userId);
+  const rows = ((memberships.data ?? []) as { facility_id: string; role: string | null }[]);
+  const adminFacilities = rows.filter((m) => m.role === "facility_admin").map((m) => m.facility_id);
+  const isLegacyAdmin = await has("admin");
+  const isRecep = rows.some((m) => m.role === "receptionist") || (await has("receptionist"));
+  if (!isLegacyAdmin && !adminFacilities.length && !isRecep) throw new Error("Forbidden");
+  return {
+    isAdmin: isLegacyAdmin || adminFacilities.length > 0,
+    facilityIds: !isLegacyAdmin && adminFacilities.length > 0 && !isRecep ? adminFacilities : null,
+  };
+}
+
+/** Patients of the caller's branches; untagged legacy patients stay visible. */
+function inBranches(facilityIds: string[] | null, facilityId: string | null | undefined): boolean {
+  return !facilityIds || !facilityId || facilityIds.includes(facilityId);
 }
 
 /** Admin/reception list of patients with their latest invitation state. */
 export const listPortalInvitations = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    await assertStaff(context as never);
+    const { facilityIds } = await assertStaff(context as never);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { data: patients, error } = await supabaseAdmin
+    let patientQuery = supabaseAdmin
       .from("patients")
-      .select("id, full_name, email, phone, medical_record_number, user_id")
-      .order("created_at", { ascending: false })
-      .limit(500);
+      .select("id, full_name, email, phone, medical_record_number, user_id");
+    if (facilityIds) patientQuery = patientQuery.or(`facility_id.in.(${facilityIds.join(",")}),facility_id.is.null`);
+    const { data: patients, error } = await patientQuery.order("created_at", { ascending: false }).limit(500);
     if (error) throw new Error(error.message);
 
     const { data: invites } = await supabaseAdmin
@@ -91,7 +99,7 @@ export const issuePortalInvitation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { patientId: string; channel?: "email" | "sms" }) => d)
   .handler(async ({ data, context }) => {
-    await assertStaff(context as never);
+    const { facilityIds } = await assertStaff(context as never);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const {
       mintToken, activationUrl, deliverActivationLink, logInvitationEvent, INVITE_TTL_HOURS,
@@ -100,11 +108,11 @@ export const issuePortalInvitation = createServerFn({ method: "POST" })
 
     const { data: patient, error: pErr } = await supabaseAdmin
       .from("patients")
-      .select("id, full_name, email, phone, user_id")
+      .select("id, full_name, email, phone, user_id, facility_id")
       .eq("id", data.patientId)
       .maybeSingle();
     if (pErr) throw new Error(pErr.message);
-    if (!patient) throw new Error("Patient not found");
+    if (!patient || !inBranches(facilityIds, patient.facility_id)) throw new Error("Patient not found");
 
     if (patient.user_id) {
       await logInvitationEvent({
@@ -202,7 +210,7 @@ export const issuePortalInvitation = createServerFn({ method: "POST" })
 export const issueAllPortalInvitations = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { isAdmin } = await assertStaff(context as never);
+    const { isAdmin, facilityIds } = await assertStaff(context as never);
     if (!isAdmin) throw new Error("Admins only");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const {
@@ -210,11 +218,12 @@ export const issueAllPortalInvitations = createServerFn({ method: "POST" })
     } = await import("./portal-invitations.server");
     const meta = requestMeta();
 
-    const { data: patients } = await supabaseAdmin
+    let bulkQuery = supabaseAdmin
       .from("patients")
       .select("id, full_name, email, phone, user_id")
-      .is("user_id", null)
-      .limit(500);
+      .is("user_id", null);
+    if (facilityIds) bulkQuery = bulkQuery.or(`facility_id.in.(${facilityIds.join(",")}),facility_id.is.null`);
+    const { data: patients } = await bulkQuery.limit(500);
 
     let issued = 0, sent = 0, skipped = 0;
     const links: { patient: string; email: string | null; link: string }[] = [];
@@ -272,7 +281,7 @@ export const issueAllPortalInvitations = createServerFn({ method: "POST" })
 export const listInvitationEvents = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { isAdmin } = await assertStaff(context as never);
+    const { isAdmin, facilityIds } = await assertStaff(context as never);
     if (!isAdmin) throw new Error("Admins only");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data } = await supabaseAdmin
@@ -283,11 +292,18 @@ export const listInvitationEvents = createServerFn({ method: "GET" })
 
     const ids = [...new Set(((data ?? []) as any[]).map((e) => e.patient_id).filter(Boolean))];
     const names = new Map<string, string>();
+    const outside = new Set<string>();
     if (ids.length) {
-      const { data: pts } = await supabaseAdmin.from("patients").select("id, full_name").in("id", ids);
-      for (const p of pts ?? []) names.set(p.id, p.full_name ?? "");
+      const { data: pts } = await supabaseAdmin.from("patients").select("id, full_name, facility_id").in("id", ids);
+      for (const p of pts ?? []) {
+        names.set(p.id, p.full_name ?? "");
+        if (!inBranches(facilityIds, p.facility_id)) outside.add(p.id);
+      }
     }
-    return ((data ?? []) as any[]).map((e) => ({ ...e, patient_name: names.get(e.patient_id) ?? null }));
+    // A facility administrator sees only events about patients of their own branches.
+    return ((data ?? []) as any[])
+      .filter((e) => !facilityIds || (e.patient_id && !outside.has(e.patient_id)))
+      .map((e) => ({ ...e, patient_name: names.get(e.patient_id) ?? null }));
   });
 
 /** PUBLIC — validates a token for the activation page. Logs the click. */

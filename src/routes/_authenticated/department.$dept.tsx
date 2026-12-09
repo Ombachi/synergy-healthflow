@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { isBranchAdministrator } from "@/lib/administrator-access";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/department/$dept")({
@@ -60,7 +61,7 @@ function DepartmentDetail() {
   if (loading) {
     return <div className="flex h-[60vh] items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>;
   }
-  if (!roles.includes("admin")) return <Navigate to="/dashboard" replace />;
+  if (!isBranchAdministrator(roles)) return <Navigate to="/dashboard" replace />;
   if (!TITLES[key]) return <Navigate to="/dashboard" replace />;
 
   return (
@@ -169,7 +170,7 @@ function base(table: string) {
 }
 
 function RadiologyMetrics() {
-  const pending = useCount("rad-pending", () => countSimple("imaging_orders", q => q.eq("status", "ordered")));
+  const pending = useCount("rad-pending", () => countSimple("imaging_orders", q => q.or("status.is.null,status.in.(ordered,pending)")));
   const inProgress = useCount("rad-inprog", () => countSimple("imaging_orders", q => q.eq("status", "in_progress")));
   const reported = useCount("rad-reported", () => countSimple("imaging_orders", q => q.eq("status", "reported")));
   const total = useCount("rad-total", () => countSimple("imaging_orders"));
@@ -194,7 +195,7 @@ function RadiologyMetrics() {
 }
 
 function LabMetrics() {
-  const pending = useCount("lab-pending", () => countSimple("lab_orders", q => q.neq("status", "resulted")));
+  const pending = useCount("lab-pending", () => countSimple("lab_orders", q => q.or("status.is.null,status.neq.resulted")));
   const resulted = useCount("lab-resulted", () => countSimple("lab_orders", q => q.eq("status", "resulted")));
   const total = useCount("lab-total", () => countSimple("lab_orders"));
   const samples = useCount("lab-samples", () => countSimple("lab_samples"));

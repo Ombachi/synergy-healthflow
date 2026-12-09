@@ -37,13 +37,7 @@ export const PLATFORM_ADMIN_PATHS = [
   "/admin/facilities",
   "/users",
   "/audit",
-  "/sla",
   "/admin/errors",
-  "/admin/access-reviews",
-  "/admin/breaches",
-  "/admin/consent",
-  "/admin/soft-deleted",
-  "/admin/portal-invitations",
 ];
 export const FACILITY_OPERATION_PATHS = [
   "/dashboard",
@@ -63,17 +57,9 @@ export const FACILITY_OPERATION_PATHS = [
   "/lab-templates",
   "/instruments",
   "/completed",
-  "/visits",
-  "/my-inpatients",
-  "/admissions",
-  "/discharge-planning",
   "/billing",
   "/cash-reconciliation",
   "/credit-notes",
-  "/lab",
-  "/radiology",
-  "/pharmacy",
-  "/critical-results",
   "/audit",
   "/sla",
   "/admin-kpi",
@@ -83,8 +69,8 @@ export const FACILITY_OPERATION_PATHS = [
   "/admin/soft-deleted",
   "/admin/portal-invitations",
 ];
-// Facility Admin oversees every branch department, including encounter detail pages.
-const FACILITY_OPERATION_PREFIXES = ["/department/", "/visits/"];
+// Facility Admin oversees branch departments but takes no part in clinical care.
+const FACILITY_OPERATION_PREFIXES = ["/department/"];
 export const ADMIN_ACCOUNT_ROLES: AppRole[] = ["superadmin", "admin", "facility_admin"];
 const HR_MANAGEMENT_PATHS = new Set(["/hr/admin", "/leave-inbox", "/roster"]);
 const PERSONAL_STAFF_PATHS = new Set([

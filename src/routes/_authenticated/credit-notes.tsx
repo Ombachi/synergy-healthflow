@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { isBranchAdministrator } from "@/lib/administrator-access";
 
 export const Route = createFileRoute("/_authenticated/credit-notes")({  head: () => ({ meta: [{ title: "Credit Notes — Litu Vault" }, { name: "description", content: "Credit Notes workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Credit Notes — Litu Vault" }, { property: "og:description", content: "Credit Notes workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 component: CreditNotesPage });
@@ -37,7 +38,7 @@ const money = (c: number) => (c/100).toLocaleString("en-GB", { style: "currency"
 function CreditNotesPage() {
   const qc = useQueryClient();
   const { user, roles } = useAuth();
-  const canReview = roles.includes("admin") || roles.includes("billing_officer");
+  const canReview = isBranchAdministrator(roles) || roles.includes("billing_officer");
 
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ invoice_id: "", amount: "", reason: "" });

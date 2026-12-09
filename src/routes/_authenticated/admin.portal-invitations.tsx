@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/use-auth";
+import { isBranchAdministrator } from "@/lib/administrator-access";
 import {
   listPortalInvitations, listInvitationEvents, issuePortalInvitation, issueAllPortalInvitations,
 } from "@/lib/portal-invitations.functions";
@@ -31,7 +32,7 @@ const STATUS_LABEL: Record<string, { label: string; variant: "default" | "second
 
 function PortalInvitationsPage() {
   const { roles } = useAuth();
-  const isAdmin = roles.includes("admin");
+  const isAdmin = isBranchAdministrator(roles);
   const qc = useQueryClient();
   const [q, setQ] = useState("");
   const [lastLink, setLastLink] = useState<string | null>(null);

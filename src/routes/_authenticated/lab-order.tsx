@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useFacility } from "@/components/facility-context";
-import { insertWithFacility } from "@/lib/facility-scope";
+import { insertOrderWithFacility } from "@/lib/facility-scope";
 import { RoleGate } from "@/components/role-gate";
 import { CatalogSearch, type CatalogItem } from "@/components/catalog-search";
 
@@ -69,7 +69,7 @@ function LabOrderPage() {
   const order = useMutation({
     mutationFn: async (test: LabTest) => {
       if (!selectedVisit) throw new Error("Choose a visit first");
-      const { error } = await insertWithFacility("lab_orders", {
+      const { error } = await insertOrderWithFacility("lab_orders", {
         visit_id: selectedVisit.id,
         patient_id: selectedVisit.patient_id,
         test_id: test.id,

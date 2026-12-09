@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { isBranchAdministrator } from "@/lib/administrator-access";
 
 export const Route = createFileRoute("/_authenticated/cash-reconciliation")({  head: () => ({ meta: [{ title: "Cash Reconciliation — Litu Vault" }, { name: "description", content: "Cash Reconciliation workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Cash Reconciliation — Litu Vault" }, { property: "og:description", content: "Cash Reconciliation workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 component: CashReconPage });
@@ -33,7 +34,7 @@ const money = (c: number | null | undefined) =>
 function CashReconPage() {
   const qc = useQueryClient();
   const { user, roles } = useAuth();
-  const isAdmin = roles.includes("admin");
+  const isAdmin = isBranchAdministrator(roles);
   const [openFloat, setOpenFloat] = useState("");
   const [closing, setClosing] = useState<CashSession | null>(null);
   const [declared, setDeclared] = useState("");
