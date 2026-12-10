@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { LogOut, CheckCircle2, Circle, Sparkles, FileText, ShieldCheck, Receipt } from "lucide-react";
+import { LogOut, Sparkles, FileText, ShieldCheck, Receipt } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { RoleGate } from "@/components/role-gate";
 import { useActiveAdmissions } from "@/components/admission-picker";
-import { CLEARANCE_STEPS, DEFAULT_DIET, DEFAULT_RED_FLAGS, aggregateFinalBill, canSignStep, isFullyCleared, type ClearanceState, type ClearanceStep } from "@/lib/discharge-rules";
+import { useBedRates } from "@/hooks/use-bed-accrual-data";
+import { DEFAULT_DIET, DEFAULT_RED_FLAGS, aggregateFinalBill, type ClearanceState } from "@/lib/discharge-rules";
 import { exportTakeHomePDF } from "@/lib/take-home-pdf";
 
 const clearanceKey = (id: string) => `litu-vault:discharge-clearance:${id}`;
@@ -44,7 +45,19 @@ function DischargePage() {
   const [clearance, setClearance] = useState<ClearanceState>({});
   const [ttoDone, setTtoDone] = useState<string[]>([]);
   const [sponsorSigned, setSponsorSigned] = useState(false);
-  const [bedRate, setBedRate] = useState("5000");
+  // The bed rate comes from the patient's own ward, so this page and the billing page agree.
+  const [bedRate, setBedRate] = useState("");
+  const selBedId = sel?.bed_id ?? null;
+  const bedRates = useBedRates(selBedId ? [selBedId] : []);
+  const wardRateCents = (() => {
+    if (!selBedId || !bedRates.data) return null;
+    const wardId = bedRates.data.beds.find((b) => b.id === selBedId)?.ward_id;
+    const rate = bedRates.data.wards.find((w) => w.id === wardId)?.daily_bed_rate_cents;
+    return typeof rate === "number" && rate > 0 ? rate : null;
+  })();
+  useEffect(() => {
+    setBedRate(wardRateCents != null ? String(wardRateCents / 100) : "");
+  }, [selected, wardRateCents]);
   const [pack, setPack] = useState({ diet: DEFAULT_DIET, red_flags: DEFAULT_RED_FLAGS.join("\n"), sick_off_days: "0" });
 
   useEffect(() => {
@@ -182,17 +195,6 @@ function DischargePage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  function sign(step: ClearanceStep) {
-    const err = canSignStep(step, clearance, {
-      roles, summaryReady: !!summary.diagnosis.trim() && !!summary.course.trim(),
-      ttoPending, balanceCents, sponsorClaimSigned: sponsorSigned,
-    });
-    if (err) { toast.error(err); return; }
-    const next = { ...clearance, [step]: { by: user!.id, at: new Date().toISOString() } };
-    setClearance(next); persist({ clearance: next });
-    toast.success(`${CLEARANCE_STEPS.find((s) => s.key === step)!.label} signed`);
-  }
-
   function printPack() {
     if (!sel) return;
     exportTakeHomePDF({
@@ -224,7 +226,7 @@ function DischargePage() {
   const discharge = useMutation({
     mutationFn: async () => {
       if (!sel) throw new Error("No admission");
-      if (!isFullyCleared(clearance)) throw new Error("All four clearance steps must be signed first.");
+      if (!summary.diagnosis.trim() || !summary.course.trim()) throw new Error("Enter the diagnosis and hospital course before discharging.");
       const { error: sErr } = await supabase.from("discharge_summaries" as never).insert({
         visit_id: null, patient_id: sel.patient_id, admission_id: sel.id,
         diagnosis: summary.diagnosis, hospital_course: summary.course,
@@ -239,6 +241,11 @@ function DischargePage() {
         .update({ status: "discharged", discharged_at: new Date().toISOString(), discharged_by: user?.id } as never)
         .eq("id", selected);
       if (error) throw error;
+      // Release the bed so the ward can use it again; a failure here must not undo the discharge.
+      if (sel.bed_id) {
+        const { error: bedErr } = await supabase.from("beds" as never).update({ status: "free" } as never).eq("id", sel.bed_id);
+        if (bedErr) toast.warning(`Patient discharged, but the bed could not be freed automatically: ${bedErr.message}`);
+      }
       await closeDoctorQueueForAdmission(selected, user?.id);
     },
     onSuccess: () => {
@@ -334,44 +341,6 @@ function DischargePage() {
                 )}
               </div>
 
-              <div className="rounded-md border p-3">
-                <div className="mb-2 font-medium flex items-center gap-2"><ShieldCheck className="h-4 w-4" /> Discharge clearance (in order)</div>
-                <ol className="space-y-3">
-                  {CLEARANCE_STEPS.map((step, idx) => {
-                    const done = clearance[step.key];
-                    return (
-                      <li key={step.key} className="rounded border p-2">
-                        <div className="flex items-center gap-2">
-                          {done ? <CheckCircle2 className="h-4 w-4 text-primary" /> : <Circle className="h-4 w-4 text-muted-foreground" />}
-                          <span className="flex-1"><span className="font-medium">{idx + 1}. {step.label}</span><span className="block text-xs text-muted-foreground">{done ? `Signed ${new Date(done.at).toLocaleString("en-GB")}` : step.description}</span></span>
-                          {!done && <Button size="sm" variant="outline" onClick={() => sign(step.key)}>Sign off</Button>}
-                        </div>
-                        {step.key === "pharmacy" && !done && (
-                          <div className="mt-2 space-y-1 pl-6 text-xs">
-                            {ttoMeds.length === 0 && <p className="text-muted-foreground">No take-home medicines on the active list.</p>}
-                            {ttoMeds.map((m) => (
-                              <label key={m.id} className="flex items-center gap-2">
-                                <input type="checkbox" checked={ttoDone.includes(m.id)} disabled={!roles.some((r) => r === "pharmacist" || r === "admin")}
-                                  onChange={(e) => { const n = e.target.checked ? [...ttoDone, m.id] : ttoDone.filter((x) => x !== m.id); setTtoDone(n); persist({ ttoDone: n }); }} />
-                                {m.medication} {m.dose ?? ""} {m.frequency ?? ""} — dispensed
-                              </label>
-                            ))}
-                          </div>
-                        )}
-                        {step.key === "cashier" && !done && (
-                          <label className="mt-2 flex items-center gap-2 pl-6 text-xs">
-                            <input type="checkbox" checked={sponsorSigned} disabled={!roles.some((r) => ["insurance_officer", "billing_officer", "cashier", "admin"].includes(r))}
-                              onChange={(e) => { setSponsorSigned(e.target.checked); persist({ sponsorSigned: e.target.checked }); }} />
-                            SHA / insurance / sponsor claim form signed (balance will be claimed)
-                          </label>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ol>
-                <p className="mt-2 text-xs text-muted-foreground">Sign-offs are kept on this device until discharge is completed, then saved with the discharge record.</p>
-              </div>
-
               <div className="rounded-md border p-3 space-y-2">
                 <div className="font-medium flex items-center gap-2"><FileText className="h-4 w-4" /> Take-home pack</div>
                 <div><Label>Food and drink advice</Label><Textarea rows={2} value={pack.diet} onChange={(e) => setPack((p) => ({ ...p, diet: e.target.value }))} /></div>
@@ -392,7 +361,7 @@ function DischargePage() {
                 </div>
               </div>
 
-              <Button className="w-full" disabled={!isFullyCleared(clearance) || discharge.isPending} onClick={() => discharge.mutate()}>
+              <Button className="w-full" disabled={discharge.isPending} onClick={() => discharge.mutate()}>
                 <LogOut className="mr-2 h-4 w-4" />Complete discharge &amp; release bed
               </Button>
             </CardContent>

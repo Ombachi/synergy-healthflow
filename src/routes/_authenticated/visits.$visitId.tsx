@@ -26,6 +26,7 @@ import { ImagingViewer } from "@/components/imaging-viewer";
 import { CatalogSearch } from "@/components/catalog-search";
 import { DrugPickerInline } from "@/components/drug-picker";
 import { SystemsExamination } from "@/components/systems-examination";
+import { NOT_CANCELLED_FILTER, canRemoveOrder, cancelPendingOrder, type CancellableOrderTable } from "@/lib/order-cancel";
 
 
 export const Route = createFileRoute("/_authenticated/visits/$visitId")({  head: () => ({ meta: [{ title: "Visits — Litu Vault" }, { name: "description", content: "Visits workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Visits — Litu Vault" }, { property: "og:description", content: "Visits workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -90,7 +91,7 @@ function VisitDetail() {
     if (error) throw error; return (data as unknown as LabTest[]) ?? [];
   }});
   const labOrders = useQuery({ queryKey: ["lab-orders-v", visitId], queryFn: async () => {
-    const { data, error } = await supabase.from("lab_orders" as never).select("*").eq("visit_id", visitId);
+    const { data, error } = await supabase.from("lab_orders" as never).select("*").eq("visit_id", visitId).or(NOT_CANCELLED_FILTER);
     if (error) throw error; return (data as unknown as LabOrder[]) ?? [];
   }});
   const labResults = useQuery({ queryKey: ["lab-results-v", visitId], enabled: (labOrders.data?.length ?? 0) > 0, queryFn: async () => {
@@ -107,7 +108,7 @@ function VisitDetail() {
     return (data as unknown as Array<{ order_id: string; parameter_name: string; value_text: string | null; units: string | null; reference_range: string | null; abnormal_flag: string | null }>) ?? [];
   }});
   const imgOrders = useQuery({ queryKey: ["img-orders-v", visitId], queryFn: async () => {
-    const { data, error } = await supabase.from("imaging_orders" as never).select("*").eq("visit_id", visitId);
+    const { data, error } = await supabase.from("imaging_orders" as never).select("*").eq("visit_id", visitId).or(NOT_CANCELLED_FILTER);
     if (error) throw error; return (data as unknown as ImgOrder[]) ?? [];
   }});
   const imageUrls = useQuery({
@@ -122,7 +123,7 @@ function VisitDetail() {
     },
   });
   const procedureOrders = useQuery({ queryKey: ["procedure-orders-v", visitId], queryFn: async () => {
-    const { data, error } = await supabase.from("procedure_orders" as never).select("*").eq("visit_id", visitId).order("created_at");
+    const { data, error } = await supabase.from("procedure_orders" as never).select("*").eq("visit_id", visitId).or(NOT_CANCELLED_FILTER).order("created_at");
     if (error) throw error; return (data as unknown as ProcedureOrder[]) ?? [];
   }});
 
@@ -159,7 +160,7 @@ function VisitDetail() {
     }
   }, [visit.data?.id, visit.data?.current_stage, visit.data?.status, user?.id, hasAnyRole, qc, visitId]);
 
-  const [diagForm, setDiagForm] = useState<{ diagnosis: string; icd_code: string; is_primary: boolean }>({ diagnosis: "", icd_code: "", is_primary: false });
+  const [diagForm, setDiagForm] = useSessionDraft<{ diagnosis: string; icd_code: string; is_primary: boolean }>(`draft:visit:${visitId}:diagnosis`, { diagnosis: "", icd_code: "", is_primary: false });
   const addDiagnosis = useMutation({
     mutationFn: async () => {
       if (!diagForm.diagnosis.trim()) throw new Error("Diagnosis required");
@@ -178,7 +179,7 @@ function VisitDetail() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["diagnoses", visitId] }),
   });
 
-  const [rxForm, setRxForm] = useState({ medication: "", dose: "", frequency: "", duration: "", instructions: "" });
+  const [rxForm, setRxForm] = useSessionDraft(`draft:visit:${visitId}:rx`, { medication: "", dose: "", frequency: "", duration: "", instructions: "" });
   function pickDrug(id: string) {
     const d = drugs.data?.find((x) => x.id === id);
     if (!d) return;
@@ -212,7 +213,7 @@ function VisitDetail() {
   });
 
   // Lab order
-  const [labForm, setLabForm] = useState({ test_id: "", priority: "routine", clinical_notes: "" });
+  const [labForm, setLabForm] = useSessionDraft(`draft:visit:${visitId}:lab`, { test_id: "", priority: "routine", clinical_notes: "" });
   const addLab = useMutation({
     mutationFn: async () => {
       if (!labForm.test_id) throw new Error("Pick a test");
@@ -231,7 +232,7 @@ function VisitDetail() {
   });
 
   // Imaging order
-  const [imgForm, setImgForm] = useState({ modality: "X-ray", body_part: "", clinical_question: "", priority: "routine" });
+  const [imgForm, setImgForm] = useSessionDraft(`draft:visit:${visitId}:imaging`, { modality: "X-ray", body_part: "", clinical_question: "", priority: "routine" });
   const addImg = useMutation({
     mutationFn: async () => {
       if (!visit.data) throw new Error("No visit");
@@ -250,7 +251,7 @@ function VisitDetail() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const [procForm, setProcForm] = useState({ procedure_name: "", notes: "" });
+  const [procForm, setProcForm] = useSessionDraft(`draft:visit:${visitId}:procedure`, { procedure_name: "", notes: "" });
   const addProcedure = useMutation({
     mutationFn: async () => {
       if (!procForm.procedure_name.trim()) throw new Error("Procedure required");
@@ -271,6 +272,17 @@ function VisitDetail() {
     onSuccess: async () => {
       await supabase.from("visits" as never).update({ current_stage: "procedure_ordered" } as never).eq("id", visitId);
       setProcForm({ procedure_name: "", notes: "" }); qc.invalidateQueries({ queryKey: ["procedure-orders-v", visitId] }); qc.invalidateQueries({ queryKey: ["visit", visitId] }); qc.invalidateQueries({ queryKey: ["queue"] }); toast.success("Procedure routed to nursing");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  // Remove an order nobody has started on: it leaves every worklist and its charge leaves the open bill.
+  const removeOrder = useMutation({
+    mutationFn: async (o: { table: CancellableOrderTable; id: string }) => cancelPendingOrder(o.table, o.id, visitId),
+    onSuccess: (warning) => {
+      for (const key of ["lab-orders-v", "img-orders-v", "procedure-orders-v"]) qc.invalidateQueries({ queryKey: [key, visitId] });
+      for (const key of ["lab-orders", "img-orders", "queue", "invoices"]) qc.invalidateQueries({ queryKey: [key] });
+      if (warning) toast.warning(warning); else toast.success("Order removed");
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -510,7 +522,7 @@ function VisitDetail() {
       {/* Tab content */}
       <div className="w-full min-w-0">
         <div className="w-full min-w-0 space-y-4">
-          {tab === "overview" && (
+          <div className={tab === "overview" ? "space-y-4" : "hidden"}>
             <>
               <div className="rounded-lg border bg-card p-5">
                 <h2 className="font-medium">Visit summary</h2>
@@ -539,9 +551,9 @@ function VisitDetail() {
                 </div>
               </div>
             </>
-          )}
+          </div>
 
-          {tab === "vitals" && (
+          <div className={tab === "vitals" ? "space-y-4" : "hidden"}>
             <div className="rounded-lg border bg-card p-5">
               <h2 className="font-medium">Vitals history · this encounter</h2>
               {vitals.data?.length === 0 && <p className="mt-2 text-sm text-muted-foreground">No vitals captured yet.</p>}
@@ -560,9 +572,9 @@ function VisitDetail() {
                 ))}
               </div>
             </div>
-          )}
+          </div>
 
-          {tab === "notes" && (
+          <div className={tab === "notes" ? "space-y-4" : "hidden"}>
             <>
               {canEditVisit && (
                 <div className="rounded-lg border bg-card p-5">
@@ -579,7 +591,7 @@ function VisitDetail() {
               )}
               <div className="rounded-lg border bg-card p-5">
                 <h2 className="font-medium">Clinical notes (free text)</h2>
-                {canEditVisit && <NotesEditor initial={v.notes ?? ""} onSave={(t) => saveNotes.mutate(t)} disabled={saveNotes.isPending} />}
+                {canEditVisit && <NotesEditor visitId={visitId} initial={v.notes ?? ""} onSave={(t) => saveNotes.mutate(t)} disabled={saveNotes.isPending} />}
               </div>
               {(canClose || (diagnoses.data?.length ?? 0) > 0) && (
                 <div className="rounded-lg border bg-card p-5">
@@ -610,9 +622,9 @@ function VisitDetail() {
                 </div>
               )}
             </>
-          )}
+          </div>
 
-          {tab === "orders" && (
+          <div className={tab === "orders" ? "space-y-4" : "hidden"}>
             <>
               {(canOrder || (labOrders.data?.length ?? 0) > 0) && (
                 <div className="rounded-lg border bg-card p-5">
@@ -650,7 +662,7 @@ function VisitDetail() {
                               <div className="font-medium">{t?.name ?? "Lab test"}</div>
                               {t?.code && <div className="text-xs text-muted-foreground">{t.code}{o.priority ? ` · ${o.priority}` : ""}</div>}
                             </div>
-                            <span className="rounded bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700">{o.status ?? "ordered"}</span>
+                            <div className="flex items-center gap-1"><span className="rounded bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700">{o.status ?? "ordered"}</span>{canOrder && !finalized && canRemoveOrder(o.status) && <Button size="icon" variant="ghost" aria-label="Remove order" title="Remove order" disabled={removeOrder.isPending} onClick={() => removeOrder.mutate({ table: "lab_orders", id: o.id })}><Trash2 className="h-4 w-4" /></Button>}</div>
                           </li>
                         );
                       })}
@@ -683,7 +695,7 @@ function VisitDetail() {
                             <div className="font-medium">{o.modality}{o.body_part ? ` · ${o.body_part}` : ""}</div>
                             {o.clinical_question && <div className="text-xs text-muted-foreground">{o.clinical_question}</div>}
                           </div>
-                          <span className="rounded bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700">{o.status ?? "ordered"}</span>
+                          <div className="flex items-center gap-1"><span className="rounded bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700">{o.status ?? "ordered"}</span>{canOrder && !finalized && canRemoveOrder(o.status) && <Button size="icon" variant="ghost" aria-label="Remove order" title="Remove order" disabled={removeOrder.isPending} onClick={() => removeOrder.mutate({ table: "imaging_orders", id: o.id })}><Trash2 className="h-4 w-4" /></Button>}</div>
                         </li>
                       ))}
                     </ul>
@@ -702,7 +714,7 @@ function VisitDetail() {
                             <div className="font-medium">{o.procedure_name}</div>
                             {o.notes && <div className="text-xs text-muted-foreground">{o.notes}</div>}
                           </div>
-                          <span className="self-start rounded bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700">{o.status}</span>
+                          <div className="flex items-start gap-1"><span className="self-start rounded bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700">{o.status}</span>{canOrder && !finalized && canRemoveOrder(o.status) && <Button size="icon" variant="ghost" aria-label="Remove order" title="Remove order" disabled={removeOrder.isPending} onClick={() => removeOrder.mutate({ table: "procedure_orders", id: o.id })}><Trash2 className="h-4 w-4" /></Button>}</div>
                         </li>
                       ))}
                     </ul>
@@ -722,9 +734,9 @@ function VisitDetail() {
                 </div>
               )}
             </>
-          )}
+          </div>
 
-          {tab === "results" && (
+          <div className={tab === "results" ? "space-y-4" : "hidden"}>
             <>
               <div className="rounded-lg border bg-card p-5">
                 <h2 className="flex items-center gap-2 font-medium"><FlaskConical className="h-4 w-4 text-primary" /> Laboratory results</h2>
@@ -747,9 +759,9 @@ function VisitDetail() {
                 </div>
               </div>
             </>
-          )}
+          </div>
 
-          {tab === "meds" && (canClose || (prescriptions.data?.length ?? 0) > 0) && (
+          <div className={tab === "meds" ? "space-y-4" : "hidden"}>{(canClose || (prescriptions.data?.length ?? 0) > 0) && (
             <div className="rounded-lg border bg-card p-5">
               <h2 className="flex items-center gap-2 font-medium"><Pill className="h-4 w-4 text-primary" /> Prescriptions</h2>
               <ul className="mt-3 space-y-2 text-sm">
@@ -787,9 +799,9 @@ function VisitDetail() {
                 </div>
               )}
             </div>
-          )}
+          )}</div>
 
-          {tab === "discharge" && canClose && (
+          <div className={tab === "discharge" ? "space-y-4" : "hidden"}>{canClose && (
             <div className="rounded-lg border bg-card p-5">
               <h2 className="flex items-center gap-2 font-medium"><CheckCircle2 className="h-4 w-4 text-primary" /> Discharge & complete</h2>
               <div className="mt-3 space-y-3">
@@ -802,7 +814,7 @@ function VisitDetail() {
                 {!finalized && <Button onClick={() => saveDischarge.mutate(true)} disabled={saveDischarge.isPending}>Complete visit</Button>}
               </div>
             </div>
-          )}
+          )}</div>
         </div>
 
       </div>
@@ -849,8 +861,9 @@ function LabTestSearchButton({ tests, selectedId, onPick }: {
 }
 
 
-function NotesEditor({ initial, onSave, disabled }: { initial: string; onSave: (t: string) => void; disabled: boolean }) {
-  const [text, setText] = useState(initial);
+function NotesEditor({ visitId, initial, onSave, disabled }: { visitId: string; initial: string; onSave: (t: string) => void; disabled: boolean }) {
+  // Unsaved notes survive tab switches and an accidental reload.
+  const [text, setText] = useSessionDraft(`draft:visit:${visitId}:notes`, initial);
   return (
     <div className="mt-4 space-y-2">
       <Label>Clinical notes</Label>

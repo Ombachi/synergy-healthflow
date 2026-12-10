@@ -59,3 +59,15 @@
 - [x] Separate staff self-service navigation and personal tabs from HR management; remove admin dashboard fallback for these roles.
 - [x] Test role/module menu rules and verify the available signed-out preview (30 regression tests passed).
 - [ ] Verify Admissions and HR menus and personal/management tab switching with real staff accounts; blocked by database unavailability when minting a preview session.
+
+# Dec 10 batch: radiology, consultation, discharge, HR, billing fixes
+- [ ] Radiology: age/sex in viewer and PDF, thumbnails + lightbox, Manage Templates
+- [ ] Consent templates edit/delete
+- [ ] Consultation: hide cancelled orders, Remove button on pending orders, tabs keep drafts
+- [ ] Discharge planning: ward bed rate, no clearance lock
+- [ ] Visits search by name; chronic queries guarded by patient id
+- [ ] HR: leave type dedupe, statutory details, payroll/payslip split, leave inbox names
+- [ ] Dashboard counts only active work
+- [ ] Consultation fee at check-in; vitals duplicate guard
+- [ ] Requests: storekeeper/facility admin approvers, store dashboard tickets
+- [ ] Drug catalog dedupe SQL (staged; external database must run it)

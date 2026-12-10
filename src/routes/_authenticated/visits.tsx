@@ -107,13 +107,25 @@ function Visits() {
     },
   });
 
-  const patientById = (id: string) => patients.data?.find((p) => p.id === id);
+  // Visits can belong to patients outside this branch's patient list (other branch, newly registered,
+  // or beyond the list's size), so their names are looked up by ID rather than assumed to be listed.
+  const missingPatientIds = Array.from(new Set((visits.data ?? []).map((v) => v.patient_id)))
+    .filter((id) => id && !(patients.data ?? []).some((p) => p.id === id)).sort();
+  const extraPatients = useQuery({
+    queryKey: ["visit-patient-names", missingPatientIds.join(",")],
+    enabled: !patients.isLoading && missingPatientIds.length > 0,
+    queryFn: () => fetchInChunks<PatientOpt>("patients", "id", missingPatientIds, "id, full_name, medical_record_number"),
+  });
+  const patientById = (id: string) => patients.data?.find((p) => p.id === id) ?? extraPatients.data?.find((p) => p.id === id);
   const patientName = (id: string) => patientById(id)?.full_name ?? id.slice(0, 8);
   const patientMrn = (id: string) => patientById(id)?.medical_record_number ?? "";
 
   const filteredVisits = (visits.data ?? []).filter((v) => {
     if (!search.trim()) return true;
-    const q = search.toLowerCase();
+    // The server already matched these rows by patient name, MRN, reason or complaint;
+    // filtering again against a partial name list would wrongly drop real matches.
+    if (isSearching(search)) return true;
+    const q = search.trim().toLowerCase();
     return (
       patientName(v.patient_id).toLowerCase().includes(q) ||
       patientMrn(v.patient_id).toLowerCase().includes(q) ||

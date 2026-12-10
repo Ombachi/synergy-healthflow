@@ -17,6 +17,20 @@ export interface ImagingViewerProps {
   mrn: string | null;
 }
 
+/** "34 y", "7 mo" or "12 d" from a date of birth; null when it is missing or invalid. */
+export function formatAge(dob: string | null | undefined, now: Date = new Date()): string | null {
+  if (!dob) return null;
+  const d = new Date(dob);
+  if (Number.isNaN(d.getTime()) || d > now) return null;
+  let years = now.getFullYear() - d.getFullYear();
+  let months = now.getMonth() - d.getMonth();
+  if (now.getDate() < d.getDate()) months -= 1;
+  if (months < 0) { years -= 1; months += 12; }
+  if (years >= 1) return `${years} y`;
+  if (months >= 1) return `${months} mo`;
+  return `${Math.max(0, Math.floor((now.getTime() - d.getTime()) / 86_400_000))} d`;
+}
+
 /** Master-detail imaging viewer used in patient portal and doctor visit view. */
 export function ImagingViewer({ patientId, patientName, mrn }: ImagingViewerProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -31,6 +45,18 @@ export function ImagingViewer({ patientId, patientName, mrn }: ImagingViewerProp
       return (data as unknown as ImagingOrder[]) ?? [];
     },
   });
+
+  // Age and sex for the viewer header and the exported report.
+  const patient = useQuery({
+    queryKey: ["iv-patient", patientId], enabled: !!patientId,
+    queryFn: async () => {
+      const { data } = await supabase.from("patients" as never)
+        .select("date_of_birth, gender").eq("id", patientId).maybeSingle();
+      return (data as unknown as { date_of_birth: string | null; gender: string | null } | null) ?? null;
+    },
+  });
+  const ageText = formatAge(patient.data?.date_of_birth ?? null);
+  const sexText = patient.data?.gender ?? null;
 
   const radiologistIds = Array.from(new Set((orders.data ?? []).map((o) => o.performed_by).filter(Boolean) as string[]));
   const radiologists = useQuery({
@@ -76,7 +102,9 @@ export function ImagingViewer({ patientId, patientName, mrn }: ImagingViewerProp
     await exportImagingReportPDF({
       order_id: selected.id, modality: selected.modality, ordered_at: selected.created_at,
       findings: selected.findings, report: selected.report,
-      patient_name: patientName, mrn, image_data_url: dataUrl,
+      body_part: selected.body_part, clinical_history: selected.clinical_question,
+      performed_at: selected.performed_at,
+      patient_name: patientName, mrn, age: ageText, gender: sexText, image_data_url: dataUrl,
       radiologist: radiologistName(selected.performed_by),
     });
   }
@@ -123,6 +151,9 @@ export function ImagingViewer({ patientId, patientName, mrn }: ImagingViewerProp
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="text-base font-semibold">{selected.modality}{selected.body_part ? ` · ${selected.body_part}` : ""}</div>
+                <div className="text-xs text-muted-foreground">
+                  {patientName} · {ageText ?? "age not recorded"} · {sexText ?? "sex not recorded"}{mrn ? ` · MRN ${mrn}` : ""}
+                </div>
                 <div className="text-xs text-muted-foreground">
                   Ordered {new Date(selected.created_at).toLocaleString("en-GB")}
                   {selected.performed_at && ` · Reported ${new Date(selected.performed_at).toLocaleString("en-GB")}`}

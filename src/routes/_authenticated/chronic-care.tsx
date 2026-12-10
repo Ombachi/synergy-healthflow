@@ -43,9 +43,14 @@ function ChronicCare() {
   return isPatient ? <PatientChronicView /> : <ClinicianChronicView />;
 }
 
-function useChronicData(patientId?: string) {
-  const meds = useQuery({ queryKey: ["chronic-meds", patientId ?? "all"], queryFn: () => fetchChronicMedications(patientId) });
-  const reqs = useQuery({ queryKey: ["refill-requests", patientId ?? "all"], queryFn: () => fetchRefillRequests(patientId) });
+/**
+ * `ownRecordOnly` is the patient's own view: nothing is fetched until their patient record is known,
+ * because an unfiltered request would return every patient's medicines and refill requests.
+ */
+function useChronicData(patientId?: string, ownRecordOnly = false) {
+  const enabled = !ownRecordOnly || !!patientId;
+  const meds = useQuery({ queryKey: ["chronic-meds", patientId ?? (ownRecordOnly ? "none" : "all")], enabled, queryFn: () => fetchChronicMedications(patientId) });
+  const reqs = useQuery({ queryKey: ["refill-requests", patientId ?? (ownRecordOnly ? "none" : "all")], enabled, queryFn: () => fetchRefillRequests(patientId) });
   const policy = useQuery({ queryKey: ["refill-policy"], queryFn: fetchRefillPolicy, initialData: DEFAULT_REFILL_POLICY });
   return { meds, reqs, policy };
 }
@@ -177,7 +182,7 @@ function PatientChronicView() {
     },
   });
   const pid = patient.data?.id;
-  const { meds, reqs, policy } = useChronicData(pid);
+  const { meds, reqs, policy } = useChronicData(pid, true);
   const qc = useQueryClient();
   const openIds = (reqs.data?.rows ?? [])
     .filter((r) => ["requested", "pharmacy_review", "clinician_review", "approved"].includes(r.status))
