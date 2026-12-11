@@ -28,3 +28,18 @@ export function leaveCalendarDays(start: string, end: string) {
   if (!Number.isFinite(first) || !Number.isFinite(last) || last < first) return 0;
   return (last - first) / 86400000 + 1;
 }
+
+/** One option per leave type: rows repeating a code (or a name when no code) collapse to the first one. */
+export function dedupeLeaveTypes<T extends { id: string; name: string; code?: string | null }>(rows: readonly T[]): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const row of rows) {
+    const code = (row.code ?? "").trim().toLowerCase();
+    const name = row.name.trim().toLowerCase();
+    if ((code && seen.has(`c:${code}`)) || seen.has(`n:${name}`)) continue;
+    if (code) seen.add(`c:${code}`);
+    seen.add(`n:${name}`);
+    out.push(row);
+  }
+  return out;
+}

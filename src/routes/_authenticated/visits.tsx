@@ -27,6 +27,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { Pager, usePager } from "@/components/pager";
 import { useFacility } from "@/components/facility-context";
 import { facilityOrLegacyFilter } from "@/lib/facility-filter";
+import { fetchInChunks } from "@/lib/facility-scope";
 import { startOfTodayISO, isSearching } from "@/lib/today-scope";
 
 export const Route = createFileRoute("/_authenticated/visits")({

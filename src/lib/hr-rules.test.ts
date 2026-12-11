@@ -19,3 +19,16 @@ describe("HR onboarding and approval", () => {
   it("rejects impossible dates rather than normalizing them", () => assert.equal(leaveCalendarDays("2026-02-30", "2026-03-05"), 0));
   it("counts one day for a same-day request", () => assert.equal(leaveCalendarDays("2026-10-25", "2026-10-25"), 1));
 });
+describe("leave type options", () => {
+  it("shows each leave type once when the database holds repeated rows", async () => {
+    const { dedupeLeaveTypes } = await import("./hr-rules");
+    const rows = [
+      { id: "1", name: "Annual leave", code: "ANNUAL" },
+      { id: "2", name: "Annual Leave ", code: "annual" },
+      { id: "3", name: "Sick leave", code: null },
+      { id: "4", name: "sick leave", code: null },
+      { id: "5", name: "Maternity leave", code: "MAT" },
+    ];
+    assert.deepEqual(dedupeLeaveTypes(rows).map(r => r.id), ["1", "3", "5"]);
+  });
+});

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { FileText, Plus } from "lucide-react";
+import { FileText, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
@@ -54,6 +54,25 @@ function ConsentAdmin() {
     },
   });
 
+  async function removeTemplate(t: { id: string; title: string; code: string; version: number }) {
+    if (!window.confirm(`Delete "${t.title}" (v${t.version})? Consents patients already signed keep their history.`)) return;
+    const { data, error } = await supabase.from("consent_templates" as never).delete().eq("id", t.id).select("id");
+    if (error) {
+      // A form that patients have already signed cannot be removed; retire it instead so it is no longer offered.
+      if (error.code === "23503") {
+        const retired = await supabase.from("consent_templates" as never).update({ active: false } as never).eq("id", t.id).select("id");
+        if (retired.error || !retired.data?.length) { toast.error("This form is in use and could not be retired."); return; }
+        toast.success("This form has signed consents, so it was retired instead of deleted");
+        void qc.invalidateQueries({ queryKey: ["consent-templates"] });
+        return;
+      }
+      toast.error(error.message); return;
+    }
+    if (!data?.length) { toast.error("Template was not deleted. Your account may not be allowed to delete consent forms."); return; }
+    toast.success("Template deleted");
+    void qc.invalidateQueries({ queryKey: ["consent-templates"] });
+  }
+
   if (!isAdmin) return <p className="text-muted-foreground">Admin only.</p>;
 
   return (
@@ -86,6 +105,7 @@ function ConsentAdmin() {
                   <th className="px-4 py-2 font-medium">Version</th>
                   <th className="px-4 py-2 font-medium">Active</th>
                   <th className="px-4 py-2 font-medium">Created</th>
+                  <th className="px-4 py-2 font-medium"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -99,6 +119,12 @@ function ConsentAdmin() {
                     <td className="px-4 py-2 text-xs">v{t.version}</td>
                     <td className="px-4 py-2 text-xs">{t.active ? "Active" : "Retired"}</td>
                     <td className="px-4 py-2 text-xs text-muted-foreground">{new Date(t.created_at).toLocaleDateString("en-GB")}</td>
+                    <td className="px-4 py-2">
+                      <div className="flex justify-end gap-1">
+                        <EditTemplateDialog template={t} onSaved={() => qc.invalidateQueries({ queryKey: ["consent-templates"] })} />
+                        <Button size="sm" variant="outline" aria-label={`Delete ${t.title}`} onClick={() => void removeTemplate(t)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -173,6 +199,53 @@ function NewTemplateDialog({ onSaved }: { onSaved: () => void }) {
           <div><Label>Body</Label><Textarea rows={6} value={body} onChange={(e) => setBody(e.target.value)} /></div>
         </div>
         <DialogFooter><Button onClick={save}>Save</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function EditTemplateDialog({ template, onSaved }: { template: { id: string; code: string; title: string; body: string; version: number; active: boolean }; onSaved: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState(template.title);
+  const [body, setBody] = useState(template.body);
+  const [active, setActive] = useState(template.active);
+  const [saving, setSaving] = useState(false);
+
+  function onOpenChange(next: boolean) {
+    if (next) { setTitle(template.title); setBody(template.body); setActive(template.active); }
+    setOpen(next);
+  }
+
+  async function save() {
+    if (!title.trim() || !body.trim()) return toast.error("Title and body are required");
+    setSaving(true);
+    const { data, error } = await supabase.from("consent_templates" as never)
+      .update({ title: title.trim(), body, active } as never).eq("id", template.id).select("id");
+    setSaving(false);
+    if (error) return toast.error(error.message);
+    if (!data?.length) return toast.error("Template was not updated. Your account may not be allowed to edit consent forms.");
+    toast.success("Template updated");
+    setOpen(false);
+    onSaved();
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline" aria-label={`Edit ${template.title}`}><Pencil className="h-4 w-4" /></Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Edit {template.code} v{template.version}</DialogTitle></DialogHeader>
+        <div className="grid gap-3">
+          <div><Label>Title</Label><Input value={title} onChange={(e) => setTitle(e.target.value)} /></div>
+          <div><Label>Body</Label><Textarea rows={8} value={body} onChange={(e) => setBody(e.target.value)} /></div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
+            Active (offered to patients)
+          </label>
+          <p className="text-xs text-muted-foreground">To change the wording patients have already signed, add a new version instead so the signed text stays on record.</p>
+        </div>
+        <DialogFooter><Button onClick={save} disabled={saving}>{saving ? "Saving…" : "Save changes"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );

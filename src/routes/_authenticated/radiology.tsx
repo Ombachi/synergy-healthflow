@@ -19,6 +19,7 @@ import { useEncounterMap, encounterCounts, type EncounterFilter } from "@/hooks/
 import { EncounterTabs } from "@/components/encounter-tabs";
 import { Pager, usePager } from "@/components/pager";
 import { isSearching, startOfTodayISO } from "@/lib/today-scope";
+import { ImagingThumb, RadiologyTemplateManager } from "@/components/radiology-extras";
 
 export const Route = createFileRoute("/_authenticated/radiology")({ head: () => ({ meta: [{ title: "Radiology | Litu Vault" }, { name: "description", content: "Radiology workspace for the selected healthcare facility." }, { property: "og:title", content: "Radiology | Litu Vault" }, { property: "og:description", content: "Radiology workspace for the selected healthcare facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }), component: () => <RoleGate path="/radiology"><RadPortal /></RoleGate> });
 
@@ -183,9 +184,12 @@ function RadPortal() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="flex items-center gap-2 text-2xl font-semibold"><ScanLine className="h-6 w-6 text-primary" /> Radiology portal</h1>
-        <p className="text-sm text-muted-foreground">Schedule imaging and publish reports.</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-2xl font-semibold"><ScanLine className="h-6 w-6 text-primary" /> Radiology portal</h1>
+          <p className="text-sm text-muted-foreground">Schedule imaging and publish reports.</p>
+        </div>
+        {canWork && <RadiologyTemplateManager />}
       </div>
 
       <div className="rounded-lg border bg-card">
@@ -199,9 +203,12 @@ function RadPortal() {
           {pager.slice.map((o) => (
             <div key={o.id} className="p-3 text-sm">
               <div className="grid grid-cols-12 items-center gap-2">
-                <div className="col-span-3">
-                  <div className="font-medium">{o.modality} {o.body_part && <span className="text-muted-foreground">· {o.body_part}</span>}</div>
-                  <div className="text-xs text-muted-foreground">{patientName(o.patient_id)}</div>
+                <div className="col-span-3 flex items-center gap-2">
+                  {o.image_path && <ImagingThumb path={o.image_path} label={`${o.modality}${o.body_part ? ` · ${o.body_part}` : ""} — ${patientName(o.patient_id)}`} />}
+                  <div className="min-w-0">
+                    <div className="font-medium">{o.modality} {o.body_part && <span className="text-muted-foreground">· {o.body_part}</span>}</div>
+                    <div className="truncate text-xs text-muted-foreground">{patientName(o.patient_id)}</div>
+                  </div>
                 </div>
                 <div className="col-span-4 text-xs text-muted-foreground">{o.clinical_question ?? "—"}</div>
                 <div className="col-span-2">
@@ -244,7 +251,7 @@ function RadPortal() {
             <div>
               <Label>Report image</Label>
               <Input type="file" accept="image/*,application/pdf" onChange={(e) => setImageFile(e.target.files?.[0] ?? null)} />
-              {form.image_path && <div className="mt-1 text-xs text-muted-foreground">Current attachment: {form.image_path}</div>}
+              {form.image_path && <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"><ImagingThumb path={form.image_path} label={`${opening?.modality ?? "Study"} attachment`} /> Current attachment — click to enlarge</div>}
             </div>
           </div>
           <DialogFooter><Button onClick={() => submitReport.mutate()} disabled={submitReport.isPending}>Publish report</Button></DialogFooter>

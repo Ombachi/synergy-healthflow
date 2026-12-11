@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
 import { decideLeave, hrStaffOptions } from "@/lib/hr.functions";
 import { useFacility } from "@/components/facility-context";
-import { leaveCalendarDays } from "@/lib/hr-rules";
+import { dedupeLeaveTypes, leaveCalendarDays } from "@/lib/hr-rules";
 
 export const Route = createFileRoute("/_authenticated/hr/leave")({
   head: () => ({ meta: [{ title: "Hr Leave — Litu Vault" }, { name: "description", content: "Hr Leave workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Hr Leave — Litu Vault" }, { property: "og:description", content: "Hr Leave workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -78,7 +78,7 @@ function HrLeavePage() {
     void (async () => {
       const result = await supabase.from("leave_types" as never).select("id,name,code").order("name");
       if (result.error) throw new Error("Leave types could not be loaded.");
-      if (!cancelled) setTypes((result.data ?? []) as LType[]);
+      if (!cancelled) setTypes(dedupeLeaveTypes((result.data ?? []) as LType[]));
     })().catch(e => { if (!cancelled) setTypeError(e.message); });
     return () => { cancelled = true; };
   }, [refreshTick]);
