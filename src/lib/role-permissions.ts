@@ -72,7 +72,7 @@ export const FACILITY_OPERATION_PATHS = [
 // Facility Admin oversees branch departments but takes no part in clinical care.
 const FACILITY_OPERATION_PREFIXES = ["/department/"];
 export const ADMIN_ACCOUNT_ROLES: AppRole[] = ["superadmin", "admin", "facility_admin"];
-const HR_MANAGEMENT_PATHS = new Set(["/hr/admin", "/leave-inbox", "/roster"]);
+const HR_MANAGEMENT_PATHS = new Set(["/hr/admin", "/hr/payroll", "/leave-inbox", "/roster"]);
 const PERSONAL_STAFF_PATHS = new Set([
   "/hr/me",
   "/hr/leave",
@@ -201,6 +201,8 @@ export const ROUTE_ROLES: Record<string, AppRole[]> = {
   "/hr/payslips": STAFF_ROLES,
   "/hr/documents": STAFF_ROLES,
   "/hr/admin": ["hr_officer", "hr_manager"],
+  // Payroll runs are HR work, kept apart from each person's own payslips.
+  "/hr/payroll": ["hr_officer", "hr_manager"],
   "/requests": STAFF_ROLES,
   "/attendance": STAFF_ROLES,
   "/leave-inbox": ["hr_officer", "hr_manager", "dept_manager"],

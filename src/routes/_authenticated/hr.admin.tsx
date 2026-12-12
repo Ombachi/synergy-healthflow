@@ -32,7 +32,12 @@ type Emp = {
   id: string; full_name: string; employee_no: string | null; position: string | null;
   department_id: string | null; supervisor_id: string | null; employment_status: string;
   contract_type: string | null; job_grade: string | null; date_hired: string | null;
+  national_id?: string | null; kra_pin?: string | null; nssf_no?: string | null; sha_no?: string | null;
+  bank_name?: string | null; bank_branch?: string | null; bank_account?: string | null;
+  phone?: string | null; date_of_birth?: string | null; gender?: string | null;
 };
+/** Statutory numbers some databases do not hold yet; saving continues without them and says so. */
+const OPTIONAL_STATUTORY_FIELDS = ["nssf_no", "sha_no"] as const;
 type Lt = { id: string; name: string; default_days_per_year: number };
 type Lb = { id: string; employee_id: string; leave_type_id: string; balance_days: number; used_days: number; year: number };
 
@@ -188,7 +193,7 @@ function EmployeesPanel() {
   useEffect(() => {
     void (async () => {
       const { data } = await supabase.from("employees" as never)
-        .select("id,full_name,employee_no,position,department_id,supervisor_id,employment_status,contract_type,job_grade,date_hired")
+        .select("*")
         .in("id", ids).order("full_name").limit(500);
       setEmps((data ?? []) as Emp[]);
       const { data: d } = await supabase.from("hr_departments" as never).select("id,name").order("name");
@@ -202,13 +207,28 @@ function EmployeesPanel() {
 
   async function save() {
     if (!editing) return;
-    const { error } = await supabase.from("employees" as never).update({
+    const text = (v: string | null | undefined) => v?.trim() || null;
+    const base = {
       position: editing.position, department_id: editing.department_id, supervisor_id: editing.supervisor_id,
       employment_status: editing.employment_status, contract_type: editing.contract_type,
-      job_grade: editing.job_grade, date_hired: editing.date_hired,
-    } as never).eq("id", editing.id).in("id", ids);
-    if (error) { toast.error(error.message); return; }
-    toast.success("Employee updated");
+      job_grade: editing.job_grade, date_hired: editing.date_hired || null,
+      national_id: text(editing.national_id), kra_pin: text(editing.kra_pin)?.toUpperCase() ?? null,
+      bank_name: text(editing.bank_name), bank_branch: text(editing.bank_branch), bank_account: text(editing.bank_account),
+      phone: text(editing.phone), date_of_birth: editing.date_of_birth || null, gender: text(editing.gender),
+    };
+    const statutory = { nssf_no: text(editing.nssf_no), sha_no: text(editing.sha_no) };
+    const write = (values: Record<string, unknown>) =>
+      supabase.from("employees" as never).update(values as never).eq("id", editing.id).in("id", ids).select("id");
+    let res = await write({ ...base, ...statutory });
+    let skipped = false;
+    // The NSSF and SHA columns arrive with a database update; never pretend they were saved without it.
+    if (res.error && (res.error.code === "PGRST204" || res.error.code === "42703") && OPTIONAL_STATUTORY_FIELDS.some((f) => res.error?.message.includes(f))) {
+      res = await write(base); skipped = true;
+    }
+    if (res.error) { toast.error(res.error.message); return; }
+    if (!res.data?.length) { toast.error("Employee was not updated. Check your HR access for this branch."); return; }
+    if (skipped && (statutory.nssf_no || statutory.sha_no)) toast.warning("Saved, except the NSSF and SHA numbers: the database update for those two fields has not been run yet.");
+    else toast.success("Employee updated");
     setEditing(null); setRefresh((x) => x + 1);
   }
 
@@ -251,6 +271,12 @@ function EmployeesPanel() {
         <DialogContent className="max-w-2xl">
           <DialogHeader><DialogTitle>Edit employee</DialogTitle></DialogHeader>
           {editing && (
+            <Tabs defaultValue="employment">
+              <TabsList className="h-auto flex-wrap justify-start">
+                <TabsTrigger value="employment">Employment</TabsTrigger>
+                <TabsTrigger value="statutory">Personal &amp; Statutory Details</TabsTrigger>
+              </TabsList>
+              <TabsContent value="employment">
             <div className="grid gap-3 md:grid-cols-2">
               <div className="space-y-1"><Label>Name</Label><Input value={editing.full_name} readOnly /></div>
               <div className="space-y-1"><Label>Position</Label><Input value={editing.position ?? ""} onChange={(ev) => setEditing({ ...editing, position: ev.target.value })} /></div>
@@ -281,6 +307,29 @@ function EmployeesPanel() {
               <div className="space-y-1"><Label>Job grade</Label><Input value={editing.job_grade ?? ""} onChange={(ev) => setEditing({ ...editing, job_grade: ev.target.value })} /></div>
               <div className="space-y-1"><Label>Date hired</Label><Input type="date" value={editing.date_hired ?? ""} onChange={(ev) => setEditing({ ...editing, date_hired: ev.target.value })} /></div>
             </div>
+              </TabsContent>
+              <TabsContent value="statutory" className="space-y-4">
+                <p className="text-xs text-muted-foreground">Used on payslips, KRA P10 returns and bank transfer files.</p>
+                <div className="grid gap-3 md:grid-cols-2">
+                <div className="space-y-1"><Label htmlFor="emp-national_id">National ID number</Label><Input id="emp-national_id" value={editing.national_id ?? ""} onChange={(ev) => setEditing({ ...editing, national_id: ev.target.value })} /></div>
+                <div className="space-y-1"><Label htmlFor="emp-kra_pin">KRA PIN</Label><Input id="emp-kra_pin" placeholder="A000000000Z" value={editing.kra_pin ?? ""} onChange={(ev) => setEditing({ ...editing, kra_pin: ev.target.value })} /></div>
+                <div className="space-y-1"><Label htmlFor="emp-nssf_no">NSSF number</Label><Input id="emp-nssf_no" value={editing.nssf_no ?? ""} onChange={(ev) => setEditing({ ...editing, nssf_no: ev.target.value })} /></div>
+                <div className="space-y-1"><Label htmlFor="emp-sha_no">SHA / NHIF number</Label><Input id="emp-sha_no" value={editing.sha_no ?? ""} onChange={(ev) => setEditing({ ...editing, sha_no: ev.target.value })} /></div>
+                <div className="space-y-1"><Label htmlFor="emp-bank_name">Bank name</Label><Input id="emp-bank_name" value={editing.bank_name ?? ""} onChange={(ev) => setEditing({ ...editing, bank_name: ev.target.value })} /></div>
+                <div className="space-y-1"><Label htmlFor="emp-bank_branch">Bank branch</Label><Input id="emp-bank_branch" value={editing.bank_branch ?? ""} onChange={(ev) => setEditing({ ...editing, bank_branch: ev.target.value })} /></div>
+                <div className="space-y-1"><Label htmlFor="emp-bank_account">Bank account number</Label><Input id="emp-bank_account" value={editing.bank_account ?? ""} onChange={(ev) => setEditing({ ...editing, bank_account: ev.target.value })} /></div>
+                <div className="space-y-1"><Label htmlFor="emp-phone">Phone</Label><Input id="emp-phone" type="tel" value={editing.phone ?? ""} onChange={(ev) => setEditing({ ...editing, phone: ev.target.value })} /></div>
+                <div className="space-y-1"><Label htmlFor="emp-date_of_birth">Date of birth</Label><Input id="emp-date_of_birth" type="date" value={editing.date_of_birth ?? ""} onChange={(ev) => setEditing({ ...editing, date_of_birth: ev.target.value })} /></div>
+                  <div className="space-y-1">
+                    <Label>Gender</Label>
+                    <Select value={editing.gender ?? ""} onValueChange={(v) => setEditing({ ...editing, gender: v || null })}>
+                      <SelectTrigger><SelectValue placeholder="—" /></SelectTrigger>
+                      <SelectContent>{["female", "male", "other"].map((g) => <SelectItem key={g} value={g}>{g}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </TabsContent>
+            </Tabs>
           )}
           <DialogFooter><Button onClick={save}>Save</Button></DialogFooter>
         </DialogContent>

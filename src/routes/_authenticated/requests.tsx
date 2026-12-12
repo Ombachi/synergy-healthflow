@@ -11,12 +11,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { toast } from "sonner";
+import { useFacility } from "@/components/facility-context";
+import { decideStaffRequest, RequestDecisionButtons, useRequesterNames } from "@/components/staff-request-tickets";
+import { canDecideRequest, isOpenRequest, isRequestApprover, REQUEST_CATEGORIES, STORE_REQUEST_CATEGORIES, type RequestCategory } from "@/lib/request-rules";
 
 export const Route = createFileRoute("/_authenticated/requests")({  head: () => ({ meta: [{ title: "Requests — Litu Vault" }, { name: "description", content: "Requests workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Requests — Litu Vault" }, { property: "og:description", content: "Requests workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 component: RequestsPage });
 
-const CATEGORIES = ["equipment", "it_support", "hr", "procurement", "maintenance"] as const;
-type Cat = (typeof CATEGORIES)[number];
+const CATEGORIES = REQUEST_CATEGORIES;
+type Cat = RequestCategory;
 
 interface IRequest {
   id: string; requester_id: string; category: Cat; title: string; description: string | null;
@@ -24,9 +27,10 @@ interface IRequest {
 }
 
 function RequestsPage() {
-  const { user, hasRole } = useAuth();
+  const { user } = useAuth();
+  const { roles } = useFacility();
   const qc = useQueryClient();
-  const isApprover = hasRole("admin") || hasRole("hr_officer") || hasRole("hr_manager") || hasRole("procurement");
+  const isApprover = isRequestApprover(roles);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ category: "equipment" as Cat, title: "", description: "", priority: "normal" });
 
@@ -53,24 +57,20 @@ function RequestsPage() {
   }
 
   async function decide(id: string, status: string) {
-    const notes = window.prompt(`Notes for ${status} (optional)`) ?? "";
-    const { error } = await supabase.from("internal_requests" as never).update({
-      status, decision_notes: notes || null, decided_by: user?.id, decided_at: new Date().toISOString(),
-    } as never).eq("id", id);
-    if (error) return toast.error(error.message);
-    toast.success("Updated");
-    qc.invalidateQueries({ queryKey: ["internal-requests"] });
+    if (await decideStaffRequest(id, status, user?.id)) void qc.invalidateQueries({ queryKey: ["internal-requests"] });
   }
 
   const mine = (q.data ?? []).filter((r) => r.requester_id === user?.id);
-  const inbox = (q.data ?? []).filter((r) => r.requester_id !== user?.id);
+  // Each approver sees only the categories they decide: the store team for supplies and repairs, HR for HR.
+  const inbox = (q.data ?? []).filter((r) => r.requester_id !== user?.id && canDecideRequest(roles, r.category));
+  const names = useRequesterNames(isApprover ? inbox.map((r) => r.requester_id) : []);
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-semibold">Internal requests</h1>
-          <p className="text-sm text-muted-foreground">Equipment, IT, HR, procurement, maintenance.</p>
+          <p className="text-sm text-muted-foreground">Equipment, IT, procurement and maintenance requests go to the Central Store; HR requests go to HR.</p>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild><Button>New request</Button></DialogTrigger>
@@ -113,15 +113,8 @@ function RequestsPage() {
           <TabsContent value="inbox" className="space-y-2">
             {inbox.length === 0 ? <p className="text-sm text-muted-foreground">Nothing pending.</p> :
               inbox.map((r) => (
-                <RequestCard key={r.id} r={r}>
-                  {["submitted", "in_review", "clarification"].includes(r.status) && (
-                    <div className="flex gap-2 pt-2">
-                      <Button size="sm" onClick={() => decide(r.id, "approved")}>Approve</Button>
-                      <Button size="sm" variant="outline" onClick={() => decide(r.id, "clarification")}>Need info</Button>
-                      <Button size="sm" variant="destructive" onClick={() => decide(r.id, "rejected")}>Reject</Button>
-                      <Button size="sm" variant="secondary" onClick={() => decide(r.id, "fulfilled")}>Fulfilled</Button>
-                    </div>
-                  )}
+                <RequestCard key={r.id} r={r} requester={names.data?.get(r.requester_id) || "Staff member"}>
+                  {isOpenRequest(r.status) && <RequestDecisionButtons onDecide={(status) => void decide(r.id, status)} />}
                 </RequestCard>
               ))}
           </TabsContent>
@@ -131,7 +124,8 @@ function RequestsPage() {
   );
 }
 
-function RequestCard({ r, children }: { r: IRequest; children?: React.ReactNode }) {
+function RequestCard({ r, requester, children }: { r: IRequest; requester?: string; children?: React.ReactNode }) {
+  const handledBy = (STORE_REQUEST_CATEGORIES as readonly string[]).includes(r.category) ? "Central Store" : "HR";
   return (
     <Card>
       <CardHeader className="pb-2">
@@ -141,7 +135,7 @@ function RequestCard({ r, children }: { r: IRequest; children?: React.ReactNode 
         </div>
       </CardHeader>
       <CardContent className="space-y-1 text-sm">
-        <div className="text-xs text-muted-foreground">{r.category} • {r.priority} • {new Date(r.created_at).toLocaleString("en-GB")}</div>
+        <div className="text-xs text-muted-foreground">{requester ? `${requester} • ` : ""}{r.category.replace("_", " ")} • {r.priority} • {new Date(r.created_at).toLocaleString("en-GB")} • handled by {handledBy}</div>
         {r.description && <p>{r.description}</p>}
         {r.decision_notes && <p className="text-xs italic text-muted-foreground">Notes: {r.decision_notes}</p>}
         {children}

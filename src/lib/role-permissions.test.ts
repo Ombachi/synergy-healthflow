@@ -63,6 +63,15 @@ describe("role and module access", () => {
     assert.equal(canAccess("/hr/payslips", ["athlete"]), false);
   });
 
+  it("keeps payroll runs with HR and personal payslips with every member of staff", () => {
+    for (const role of ["hr_officer", "hr_manager"] as const) assert.equal(canAccess("/hr/payroll", [role]), true);
+    for (const role of ["doctor", "nurse", "cashier", "facility_admin"] as const) {
+      assert.equal(canAccess("/hr/payroll", [role]), false, role);
+      assert.equal(canAccess("/hr/payslips", [role]), true, role);
+    }
+    assert.equal(isItemVisibleForRoles("/hr/payroll", "hr-management", ["hr_officer"]), true);
+  });
+
   it("preserves additional-role navigation in the selected branch", () => {
     assert.equal(isItemVisibleForRoles("/billing", "outpatient", ["admissions_officer", "cashier"]), true);
     assert.equal(canAccess("/billing", ["admissions_officer", "cashier"]), true);

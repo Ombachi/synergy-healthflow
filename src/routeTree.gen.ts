@@ -94,6 +94,7 @@ import { Route as AuthenticatedHrAdminRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedHrDocumentsRouteImport } from './routes/_authenticated/hr.documents'
 import { Route as AuthenticatedHrLeaveRouteImport } from './routes/_authenticated/hr.leave'
 import { Route as AuthenticatedHrMeRouteImport } from './routes/_authenticated/hr.me'
+import { Route as AuthenticatedHrPayrollRouteImport } from './routes/_authenticated/hr.payroll'
 import { Route as AuthenticatedHrPayslipsRouteImport } from './routes/_authenticated/hr.payslips'
 import { Route as AuthenticatedMobilityDispatchRouteImport } from './routes/_authenticated/mobility.dispatch'
 import { Route as AuthenticatedMobilityDriverRouteImport } from './routes/_authenticated/mobility.driver'
@@ -569,6 +570,11 @@ const AuthenticatedHrMeRoute = AuthenticatedHrMeRouteImport.update({
   path: '/hr/me',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedHrPayrollRoute = AuthenticatedHrPayrollRouteImport.update({
+  id: '/hr/payroll',
+  path: '/hr/payroll',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedHrPayslipsRoute = AuthenticatedHrPayslipsRouteImport.update({
   id: '/hr/payslips',
   path: '/hr/payslips',
@@ -747,6 +753,7 @@ export interface FileRoutesByFullPath {
   '/hr/documents': typeof AuthenticatedHrDocumentsRoute
   '/hr/leave': typeof AuthenticatedHrLeaveRoute
   '/hr/me': typeof AuthenticatedHrMeRoute
+  '/hr/payroll': typeof AuthenticatedHrPayrollRoute
   '/hr/payslips': typeof AuthenticatedHrPayslipsRoute
   '/mobility/dispatch': typeof AuthenticatedMobilityDispatchRoute
   '/mobility/driver': typeof AuthenticatedMobilityDriverRoute
@@ -849,6 +856,7 @@ export interface FileRoutesByTo {
   '/hr/documents': typeof AuthenticatedHrDocumentsRoute
   '/hr/leave': typeof AuthenticatedHrLeaveRoute
   '/hr/me': typeof AuthenticatedHrMeRoute
+  '/hr/payroll': typeof AuthenticatedHrPayrollRoute
   '/hr/payslips': typeof AuthenticatedHrPayslipsRoute
   '/mobility/dispatch': typeof AuthenticatedMobilityDispatchRoute
   '/mobility/driver': typeof AuthenticatedMobilityDriverRoute
@@ -953,6 +961,7 @@ export interface FileRoutesById {
   '/_authenticated/hr/documents': typeof AuthenticatedHrDocumentsRoute
   '/_authenticated/hr/leave': typeof AuthenticatedHrLeaveRoute
   '/_authenticated/hr/me': typeof AuthenticatedHrMeRoute
+  '/_authenticated/hr/payroll': typeof AuthenticatedHrPayrollRoute
   '/_authenticated/hr/payslips': typeof AuthenticatedHrPayslipsRoute
   '/_authenticated/mobility/dispatch': typeof AuthenticatedMobilityDispatchRoute
   '/_authenticated/mobility/driver': typeof AuthenticatedMobilityDriverRoute
@@ -1057,6 +1066,7 @@ export interface FileRouteTypes {
     | '/hr/documents'
     | '/hr/leave'
     | '/hr/me'
+    | '/hr/payroll'
     | '/hr/payslips'
     | '/mobility/dispatch'
     | '/mobility/driver'
@@ -1159,6 +1169,7 @@ export interface FileRouteTypes {
     | '/hr/documents'
     | '/hr/leave'
     | '/hr/me'
+    | '/hr/payroll'
     | '/hr/payslips'
     | '/mobility/dispatch'
     | '/mobility/driver'
@@ -1262,6 +1273,7 @@ export interface FileRouteTypes {
     | '/_authenticated/hr/documents'
     | '/_authenticated/hr/leave'
     | '/_authenticated/hr/me'
+    | '/_authenticated/hr/payroll'
     | '/_authenticated/hr/payslips'
     | '/_authenticated/mobility/dispatch'
     | '/_authenticated/mobility/driver'
@@ -1890,6 +1902,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedHrMeRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/hr/payroll': {
+      id: '/_authenticated/hr/payroll'
+      path: '/hr/payroll'
+      fullPath: '/hr/payroll'
+      preLoaderRoute: typeof AuthenticatedHrPayrollRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/hr/payslips': {
       id: '/_authenticated/hr/payslips'
       path: '/hr/payslips'
@@ -2096,6 +2115,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedHrDocumentsRoute: typeof AuthenticatedHrDocumentsRoute
   AuthenticatedHrLeaveRoute: typeof AuthenticatedHrLeaveRoute
   AuthenticatedHrMeRoute: typeof AuthenticatedHrMeRoute
+  AuthenticatedHrPayrollRoute: typeof AuthenticatedHrPayrollRoute
   AuthenticatedHrPayslipsRoute: typeof AuthenticatedHrPayslipsRoute
   AuthenticatedMobilityDispatchRoute: typeof AuthenticatedMobilityDispatchRoute
   AuthenticatedMobilityDriverRoute: typeof AuthenticatedMobilityDriverRoute
@@ -2190,6 +2210,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedHrDocumentsRoute: AuthenticatedHrDocumentsRoute,
   AuthenticatedHrLeaveRoute: AuthenticatedHrLeaveRoute,
   AuthenticatedHrMeRoute: AuthenticatedHrMeRoute,
+  AuthenticatedHrPayrollRoute: AuthenticatedHrPayrollRoute,
   AuthenticatedHrPayslipsRoute: AuthenticatedHrPayslipsRoute,
   AuthenticatedMobilityDispatchRoute: AuthenticatedMobilityDispatchRoute,
   AuthenticatedMobilityDriverRoute: AuthenticatedMobilityDriverRoute,

@@ -214,7 +214,7 @@ const GROUPS: Group[] = [
     key: "hr-management", label: "HR management", icon: Briefcase,
     items: [
       { title: "HR administration", url: "/hr/admin", icon: Briefcase },
-      { title: "Payroll management", url: "/hr/payslips?view=manage", icon: Wallet },
+      { title: "Payroll management", url: "/hr/payroll", icon: Wallet },
       { title: "Team attendance", url: "/attendance?view=team", icon: Clock },
       { title: "Upload documents", url: "/hr/documents?view=manage", icon: FileText },
       { title: "Approver inbox", url: "/leave-inbox", icon: InboxIcon },

@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import { strict as assert } from "node:assert";
-import { openOrTodayFilter, showPrescriptionOnWorklist, tripBucket, isAwaitingOrder, LAB_DONE, IMAGING_DONE } from "./worklist-rules";
+import { openOrTodayFilter, showPrescriptionOnWorklist, tripBucket, isAwaitingOrder, activeOrderFilter, LAB_DONE, IMAGING_DONE } from "./worklist-rules";
 
 const TODAY = "2026-12-05T00:00:00.000Z";
 
@@ -20,6 +20,13 @@ describe("department worklists", () => {
     assert.equal(showPrescriptionOnWorklist({ created_at: "2026-11-20T09:00:00.000Z" }, "2026-11-21T09:00:00.000Z", TODAY), false);
     assert.equal(showPrescriptionOnWorklist({ created_at: "2026-11-20T09:00:00.000Z" }, "2026-12-05T08:00:00.000Z", TODAY), true);
     assert.equal(showPrescriptionOnWorklist({ created_at: "2026-12-05T07:00:00.000Z" }, "2026-12-05T08:00:00.000Z", TODAY), true);
+  });
+});
+
+describe("dashboard pending counts", () => {
+  test("count only work still to do: cancelled and finished orders are left out, orders without a status are kept", () => {
+    assert.equal(activeOrderFilter(LAB_DONE), "status.is.null,status.not.in.(resulted,completed,cancelled)");
+    assert.equal(activeOrderFilter(IMAGING_DONE), "status.is.null,status.not.in.(reported,completed,cancelled)");
   });
 });
 

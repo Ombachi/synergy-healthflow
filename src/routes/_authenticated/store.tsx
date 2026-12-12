@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { StockRequestInbox } from "@/components/stock-request-inbox";
+import { StaffRequestTickets } from "@/components/staff-request-tickets";
 import { toast } from "sonner";
 import { isSearching, startOfTodayISO } from "@/lib/today-scope";
 
@@ -212,6 +213,9 @@ function StoreDashboard() {
 
       {/* Incoming stock requests from lab/pharmacy departments */}
       <StockRequestInbox />
+
+      {/* Equipment, IT, procurement and maintenance requests raised by staff */}
+      <StaffRequestTickets />
     </div>
   );
 }

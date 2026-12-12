@@ -30,12 +30,14 @@ function LeaveInbox() {
     queryKey: ["leave-inbox", activeFacility.id, user?.id],
     enabled: allowed && !facilityLoading && !facilityError,
     queryFn: async () => {
-      const ids = (await loadStaff({ data: { facilityId: activeFacility.id } })).map(r => r.id);
+      const staff = await loadStaff({ data: { facilityId: activeFacility.id } });
+      const ids = staff.map(r => r.id);
       if (!ids.length) return [];
+      const names = new Map(staff.map(r => [r.id, r.full_name]));
       const { data, error } = await supabase.from("leave_requests" as never)
         .select("*").in("employee_id", ids).order("created_at", { ascending: false });
       if (error) throw error;
-      return (data as unknown as LR[]) ?? [];
+      return ((data as unknown as LR[]) ?? []).map(r => ({ ...r, staff_name: names.get(r.employee_id) || `Staff ${r.employee_id.slice(0, 8)}` }));
     },
   });
 
@@ -74,7 +76,7 @@ function LeaveInbox() {
           {pending.length === 0 ? <p className="text-sm text-muted-foreground">All clear.</p> : pending.map((r) => (
             <div key={r.id} className="rounded border p-3 text-sm">
               <div className="flex flex-wrap justify-between gap-2">
-                <div><span className="font-mono text-xs">{r.employee_id.slice(0, 8)}</span> • {r.start_date} → {r.end_date} ({r.days}d)</div>
+                <div><span className="font-medium">{r.staff_name}</span> • {r.start_date} → {r.end_date} ({r.days}d)</div>
                 <span className="rounded bg-primary/10 px-2 text-xs text-primary">{r.status}</span>
               </div>
               {r.reason && <p className="text-xs text-muted-foreground">Reason: {r.reason}</p>}
@@ -93,7 +95,7 @@ function LeaveInbox() {
         <CardContent className="space-y-1">
           {pager.slice.map((r) => (
             <div key={r.id} className="flex justify-between rounded border p-2 text-sm">
-              <span>{r.start_date} → {r.end_date}</span>
+              <span><span className="font-medium">{r.staff_name}</span> • {r.start_date} → {r.end_date}</span>
               <span className="rounded bg-muted px-2 text-xs">{r.status}</span>
             </div>
           ))}

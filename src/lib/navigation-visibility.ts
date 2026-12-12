@@ -113,7 +113,7 @@ const HIDE_URLS_BY_ROLE: Partial<Record<AppRole, string[]>> = {
     // Store trims
     "/tenders", "/audit-inventory", "/orders/stock-requests",
     // HR trims
-    "/hr/me", "/hr/leave", "/hr/payslips", "/hr/documents", "/hr/admin",
+    "/hr/me", "/hr/leave", "/hr/payslips", "/hr/documents", "/hr/admin", "/hr/payroll",
     "/requests", "/attendance", "/leave-inbox", "/announcements",
     // Finance trims
     "/cash-reconciliation", "/credit-notes", "/preauth",
@@ -138,8 +138,8 @@ const ONLY_URLS_BY_ROLE: Partial<Record<AppRole, string[]>> = {
   insurance_officer: ["/insurance", "/preauth", "/dashboard", "/messages"],
   fleet_manager:     ["/dashboard", "/messages", "/mobility/dispatch", "/mobility/fleet", "/mobility/trips", "/mobility/request"],
   admissions_officer: ["/dashboard", "/messages", "/patients", "/admissions", "/beds", "/nursing-station", "/mobility/request", "/mobility/trips"],
-  hr_officer: ["/dashboard", "/messages", "/hr/admin", "/leave-inbox", "/roster"],
-  hr_manager: ["/dashboard", "/messages", "/hr/admin", "/leave-inbox", "/roster"],
+  hr_officer: ["/dashboard", "/messages", "/hr/admin", "/hr/payroll", "/leave-inbox", "/roster"],
+  hr_manager: ["/dashboard", "/messages", "/hr/admin", "/hr/payroll", "/leave-inbox", "/roster"],
   dept_manager: ["/dashboard", "/messages", "/leave-inbox"],
   driver:            ["/dashboard", "/messages", "/mobility/driver", "/mobility/trips"],
 };

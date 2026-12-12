@@ -10,6 +10,14 @@ export function openOrTodayFilter(done: readonly string[], todayISO: string): st
   return `status.not.in.(${done.join(",")}),status.is.null,created_at.gte.${todayISO}`;
 }
 
+/**
+ * PostgREST `or` filter counting only work still to do: unfinished or without a status.
+ * Finished and cancelled orders never count as pending.
+ */
+export function activeOrderFilter(done: readonly string[]): string {
+  return `status.is.null,status.not.in.(${done.join(",")})`;
+}
+
 /** Status given to a new lab or imaging order. */
 export const NEW_ORDER_STATUS = "pending";
 

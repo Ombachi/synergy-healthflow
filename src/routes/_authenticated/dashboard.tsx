@@ -7,6 +7,8 @@ import { ROLE_HOME } from "@/lib/role-permissions";
 import { QueueRouter } from "./queue";
 import { DepartmentMetrics } from "@/components/department-metrics";
 import { useFacility } from "@/components/facility-context";
+import { isCancelledOrder, NOT_CANCELLED_FILTER } from "@/lib/order-cancel";
+import { activeOrderFilter, IMAGING_DONE, LAB_DONE } from "@/lib/worklist-rules";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({ meta: [
@@ -118,6 +120,8 @@ function useCountRange(table: string, dateCol: string, since: Date | null, extra
     },
   });
 }
+/** Cancelled orders are not work: leave them out of the day and week totals. */
+const notCancelled = (q: ReturnType<typeof buildQuery>) => q.or(NOT_CANCELLED_FILTER);
 function buildQuery(table: string) {
   return supabase.from(table as never).select("*", { count: "exact", head: true });
 }
@@ -171,11 +175,11 @@ function ReceptionCard() {
 }
 function LabCard() {
   const pending = useQuery({ queryKey:["adm-lab-pending"], queryFn: async () => {
-    const { count } = await supabase.from("lab_orders" as never).select("*",{count:"exact",head:true}).neq("status","resulted");
+    const { count } = await supabase.from("lab_orders" as never).select("*",{count:"exact",head:true}).or(activeOrderFilter(LAB_DONE));
     return count ?? 0;
   }});
-  const today = useCountRange("lab_orders", "created_at", startOfDay());
-  const week = useCountRange("lab_orders", "created_at", startOfWeek());
+  const today = useCountRange("lab_orders", "created_at", startOfDay(), notCancelled);
+  const week = useCountRange("lab_orders", "created_at", startOfWeek(), notCancelled);
   return <Card title="Laboratory" icon={FlaskConical} color="text-emerald-500">
     <Stat label="Pending" value={pending.data ?? "—"} />
     <Stat label="Today" value={today.data ?? "—"} />
@@ -184,9 +188,16 @@ function LabCard() {
 }
 function PharmacyCard() {
   const pendingRx = useQuery({ queryKey:["adm-rx-pending"], queryFn: async () => {
-    const { count } = await supabase.from("prescriptions" as never).select("*",{count:"exact",head:true});
-    const { count: disp } = await supabase.from("pharmacy_dispenses" as never).select("*",{count:"exact",head:true});
-    return Math.max(0, (count ?? 0) - (disp ?? 0));
+    // A prescription is waiting until a dispense row exists for it; cancelled ones are not work.
+    const rx = await supabase.from("prescriptions" as never).select("*").order("created_at", { ascending: false }).limit(1000);
+    const rows = ((rx.data ?? []) as unknown as { id: string; status?: string | null }[]).filter((r) => !isCancelledOrder(r.status));
+    if (!rows.length) return 0;
+    const done = new Set<string>();
+    for (let i = 0; i < rows.length; i += 100) {
+      const { data } = await supabase.from("pharmacy_dispenses" as never).select("prescription_id").in("prescription_id", rows.slice(i, i + 100).map((r) => r.id));
+      for (const d of (data ?? []) as unknown as { prescription_id: string }[]) done.add(d.prescription_id);
+    }
+    return rows.filter((r) => !done.has(r.id)).length;
   }});
   const dispToday = useCountRange("pharmacy_dispenses","dispensed_at", startOfDay());
   const dispWeek = useCountRange("pharmacy_dispenses","dispensed_at", startOfWeek());
@@ -198,11 +209,11 @@ function PharmacyCard() {
 }
 function RadiologyCard() {
   const pending = useQuery({ queryKey:["adm-img-pending"], queryFn: async () => {
-    const { count } = await supabase.from("imaging_orders" as never).select("*",{count:"exact",head:true}).neq("status","reported");
+    const { count } = await supabase.from("imaging_orders" as never).select("*",{count:"exact",head:true}).or(activeOrderFilter(IMAGING_DONE));
     return count ?? 0;
   }});
-  const today = useCountRange("imaging_orders","created_at", startOfDay());
-  const week = useCountRange("imaging_orders","created_at", startOfWeek());
+  const today = useCountRange("imaging_orders","created_at", startOfDay(), notCancelled);
+  const week = useCountRange("imaging_orders","created_at", startOfWeek(), notCancelled);
   return <Card title="Radiology" icon={ScanLine} color="text-amber-500">
     <Stat label="Pending" value={pending.data ?? "—"} />
     <Stat label="Today" value={today.data ?? "—"} />
