@@ -1,21 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { describe, test } from "node:test";
+import { strict as assert } from "node:assert";
 import { centsToKesInput, formatKes, kesToCents } from "./money";
 
 describe("KES amounts", () => {
-  it("stores a typed shilling amount as cents", () => {
-    expect(kesToCents("1500")).toBe(150000);
-    expect(kesToCents("1,500.00")).toBe(150000);
-    expect(kesToCents("500")).toBe(50000);
-    expect(kesToCents(0.1 + 0.2)).toBe(30);
+  test("stores a typed shilling amount as cents", () => {
+    assert.equal(kesToCents("1500"), 150000);
+    assert.equal(kesToCents("1,500.00"), 150000);
+    assert.equal(kesToCents("500"), 50000);
+    assert.equal(kesToCents(0.1 + 0.2), 30);
   });
-  it("rejects blank, negative and non-numeric amounts", () => {
-    expect(kesToCents("")).toBeNull();
-    expect(kesToCents("-5")).toBeNull();
-    expect(kesToCents("abc")).toBeNull();
+  test("rejects blank, negative and non-numeric amounts", () => {
+    assert.equal(kesToCents(""), null);
+    assert.equal(kesToCents("-5"), null);
+    assert.equal(kesToCents("abc"), null);
   });
-  it("shows stored cents as shillings", () => {
-    expect(centsToKesInput(150000)).toBe("1500");
-    expect(formatKes(150000)).toBe("KES 1,500.00");
-    expect(formatKes(null)).toBe("KES 0.00");
+  test("shows stored cents as shillings", () => {
+    assert.equal(centsToKesInput(150000), "1500");
+    assert.equal(formatKes(150000), "KES 1,500.00");
+    assert.equal(formatKes(null), "KES 0.00");
   });
 });
