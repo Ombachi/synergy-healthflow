@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { provisionFacilityAccount } from "./staff-provisioning.server";
 
 const branchSchema = z.object({
   id: z.string().uuid().optional(), name: z.string().trim().min(2).max(150),
@@ -57,4 +58,24 @@ export const assignFacilityStaff = createServerFn({ method: "POST" })
     const result = await context.supabase.from("user_facilities").upsert({ facility_id: data.facilityId, user_id: data.userId, role }, { onConflict: "user_id,facility_id" });
     if (result.error) throw new Error("Unable to assign staff.");
     return { ok: true };
+  });
+
+/** Platform administrator names a branch's Facility Administrator by email, creating the account when it is new. */
+export const designateFacilityAdmin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({
+    facilityId: z.string().uuid(),
+    email: z.string().trim().toLowerCase().email().max(255),
+    fullName: z.string().trim().min(2).max(120),
+    password: z.union([z.string().min(12).max(72), z.literal("")]),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    await assertPlatformAdmin(context);
+    const exists = await context.supabase.from("facilities").select("id").eq("id", data.facilityId).maybeSingle();
+    if (exists.error || !exists.data) throw new Error("Facility not found.");
+    const result = await provisionFacilityAccount({
+      email: data.email, fullName: data.fullName, password: data.password || undefined,
+      facilityId: data.facilityId, role: "facility_admin", allowExisting: true,
+    });
+    return { created: result.created };
   });

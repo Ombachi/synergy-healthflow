@@ -85,6 +85,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
           tier, address: f.address ?? fallback?.address ?? "", phone: f.phone ?? fallback?.phone ?? "",
           email: f.email ?? fallback?.email ?? "", is_active: f.is_active, modules,
           tax_pin: (s.tax_pin as string) ?? fallback?.tax_pin,
+          mfl_number: typeof s["mfl_number"] === "string" ? s["mfl_number"] : "",
           currency: (s.currency as string) ?? fallback?.currency ?? "KES",
           website: (s.website as string) ?? "", tagline: (s.tagline as string) ?? "",
           billing_model: (s.billing_model === "per_provider" ? "per_provider" : "flat_fee"),

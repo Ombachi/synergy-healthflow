@@ -19,6 +19,8 @@ describe("admin sidebar boundaries", () => {
     assert.equal(isItemVisibleForRoles("/audit-inventory", "store", ["facility_admin"]), true);
     assert.equal(isItemVisibleForRoles("/service-catalog", "admin", ["facility_admin"]), true);
     assert.equal(isItemVisibleForRoles("/service-catalog", "admin", ["superadmin"]), false);
+    assert.equal(isItemVisibleForRoles("/facility/radiology-templates", "admin", ["facility_admin"]), true);
+    assert.equal(isItemVisibleForRoles("/facility/radiology-templates", "admin", ["superadmin"]), false);
     assert.equal(isItemVisibleForRoles("/admin/facilities", "admin", ["facility_admin"]), false);
     assert.equal(isItemVisibleForRoles("/coming-soon/resuscitation", "emergency", ["facility_admin"]), false);
   });

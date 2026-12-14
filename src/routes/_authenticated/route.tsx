@@ -237,6 +237,7 @@ const GROUPS: Group[] = [
       { title: "User management", url: "/users", icon: ShieldCheck },
       { title: "Facilities", url: "/admin/facilities", icon: ShieldCheck },
       { title: "Branch staff", url: "/facility/staff", icon: Users },
+      { title: "Radiology report templates", url: "/facility/radiology-templates", icon: FileText },
       { title: "Audit log", url: "/audit", icon: Shield },
       { title: "Soft-deleted", url: "/admin/soft-deleted", icon: Archive },
       { title: "Consent management", url: "/admin/consent", icon: FileText },

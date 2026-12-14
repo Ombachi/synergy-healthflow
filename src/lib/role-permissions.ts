@@ -43,6 +43,7 @@ export const FACILITY_OPERATION_PATHS = [
   "/dashboard",
   "/messages",
   "/facility/staff",
+  "/facility/radiology-templates",
   "/department",
   "/inventory",
   "/store",
@@ -232,6 +233,7 @@ export const ROUTE_ROLES: Record<string, AppRole[]> = {
   "/admin/portal-invitations": [],
   "/admin/facilities": [],
   "/facility/staff": ["facility_admin"],
+  "/facility/radiology-templates": ["facility_admin"],
 };
 
 // Prefix-based rules for dynamic routes (path starts with key).
@@ -303,7 +305,7 @@ export function canAccess(path: string, roles: AppRole[], modules?: Partial<Reco
       PERSONAL_STAFF_PATHS.has(path)
     );
   }
-  if (path === "/service-catalog" || path === "/lab-templates") return false;
+  if (path === "/service-catalog" || path === "/lab-templates" || path === "/facility/radiology-templates") return false;
   if (path === "/audit-inventory") return roles.includes("store_keeper");
   // Preserve legacy branch workflows outside the explicit administrative boundaries.
   if (roles.includes("admin")) return true;

@@ -49,6 +49,9 @@ export const MODULES: { key: ModuleKey; label: string; description: string }[] =
 
 export type Tier = "starter" | "pro" | "enterprise";
 
+/** Names shown to administrators; the stored tier codes stay unchanged so existing branches keep working. */
+export const TIER_LABELS: Record<Tier, string> = { starter: "Clinical", pro: "Inpatient", enterprise: "Enterprise" };
+
 export const TIER_MODULES: Record<Tier, ModuleKey[]> = {
   starter: ["outpatient", "laboratory", "pharmacy", "billing", "immunization", "chronic_care"],
   pro: [
@@ -80,6 +83,7 @@ export interface Facility {
   email: string;
   website?: string;
   tax_pin?: string;
+  mfl_number?: string;
   currency: string;
   logo_url?: string;
   tagline?: string;

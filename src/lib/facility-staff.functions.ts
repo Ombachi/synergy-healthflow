@@ -1,7 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { DEPARTMENT_ROLES } from "./facility-staff-rules";
+import { DEPARTMENT_ROLES, newStaffSchema } from "./facility-staff-rules";
+import { provisionFacilityAccount } from "./staff-provisioning.server";
 
 export const listFacilityStaff = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -39,5 +40,18 @@ export const setFacilityDepartmentRole = createServerFn({ method: "POST" })
       }
       throw new Error("Role not saved. Only this branch's administrator can change existing departmental staff assignments.");
     }
+    return { ok: true };
+  });
+
+/** Creates a staff login with a temporary password and attaches it to the caller's branch. */
+export const createFacilityStaff = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => newStaffSchema.extend({ facilityId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const own = await context.supabase.from("user_facilities").select("role")
+      .eq("user_id", context.userId).eq("facility_id", data.facilityId).maybeSingle();
+    if (own.error || own.data?.role !== "facility_admin") throw new Error("Facility administrator access required for this branch.");
+    // Existing accounts are never attached here: that would let one branch claim another branch's staff.
+    await provisionFacilityAccount({ email: data.email, fullName: data.fullName, password: data.password, facilityId: data.facilityId, role: data.role, allowExisting: false });
     return { ok: true };
   });

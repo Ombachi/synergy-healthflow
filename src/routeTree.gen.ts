@@ -89,6 +89,7 @@ import { Route as AuthenticatedAdminPortalInvitationsRouteImport } from './route
 import { Route as AuthenticatedAdminSoftDeletedRouteImport } from './routes/_authenticated/admin.soft-deleted'
 import { Route as AuthenticatedComingSoonNameRouteImport } from './routes/_authenticated/coming-soon.$name'
 import { Route as AuthenticatedDepartmentDeptRouteImport } from './routes/_authenticated/department.$dept'
+import { Route as AuthenticatedFacilityRadiologyTemplatesRouteImport } from './routes/_authenticated/facility.radiology-templates'
 import { Route as AuthenticatedFacilityStaffRouteImport } from './routes/_authenticated/facility.staff'
 import { Route as AuthenticatedHrAdminRouteImport } from './routes/_authenticated/hr.admin'
 import { Route as AuthenticatedHrDocumentsRouteImport } from './routes/_authenticated/hr.documents'
@@ -543,6 +544,12 @@ const AuthenticatedDepartmentDeptRoute =
     path: '/department/$dept',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedFacilityRadiologyTemplatesRoute =
+  AuthenticatedFacilityRadiologyTemplatesRouteImport.update({
+    id: '/facility/radiology-templates',
+    path: '/facility/radiology-templates',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedFacilityStaffRoute =
   AuthenticatedFacilityStaffRouteImport.update({
     id: '/facility/staff',
@@ -748,6 +755,7 @@ export interface FileRoutesByFullPath {
   '/admin/soft-deleted': typeof AuthenticatedAdminSoftDeletedRoute
   '/coming-soon/$name': typeof AuthenticatedComingSoonNameRoute
   '/department/$dept': typeof AuthenticatedDepartmentDeptRoute
+  '/facility/radiology-templates': typeof AuthenticatedFacilityRadiologyTemplatesRoute
   '/facility/staff': typeof AuthenticatedFacilityStaffRoute
   '/hr/admin': typeof AuthenticatedHrAdminRoute
   '/hr/documents': typeof AuthenticatedHrDocumentsRoute
@@ -851,6 +859,7 @@ export interface FileRoutesByTo {
   '/admin/soft-deleted': typeof AuthenticatedAdminSoftDeletedRoute
   '/coming-soon/$name': typeof AuthenticatedComingSoonNameRoute
   '/department/$dept': typeof AuthenticatedDepartmentDeptRoute
+  '/facility/radiology-templates': typeof AuthenticatedFacilityRadiologyTemplatesRoute
   '/facility/staff': typeof AuthenticatedFacilityStaffRoute
   '/hr/admin': typeof AuthenticatedHrAdminRoute
   '/hr/documents': typeof AuthenticatedHrDocumentsRoute
@@ -956,6 +965,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/soft-deleted': typeof AuthenticatedAdminSoftDeletedRoute
   '/_authenticated/coming-soon/$name': typeof AuthenticatedComingSoonNameRoute
   '/_authenticated/department/$dept': typeof AuthenticatedDepartmentDeptRoute
+  '/_authenticated/facility/radiology-templates': typeof AuthenticatedFacilityRadiologyTemplatesRoute
   '/_authenticated/facility/staff': typeof AuthenticatedFacilityStaffRoute
   '/_authenticated/hr/admin': typeof AuthenticatedHrAdminRoute
   '/_authenticated/hr/documents': typeof AuthenticatedHrDocumentsRoute
@@ -1061,6 +1071,7 @@ export interface FileRouteTypes {
     | '/admin/soft-deleted'
     | '/coming-soon/$name'
     | '/department/$dept'
+    | '/facility/radiology-templates'
     | '/facility/staff'
     | '/hr/admin'
     | '/hr/documents'
@@ -1164,6 +1175,7 @@ export interface FileRouteTypes {
     | '/admin/soft-deleted'
     | '/coming-soon/$name'
     | '/department/$dept'
+    | '/facility/radiology-templates'
     | '/facility/staff'
     | '/hr/admin'
     | '/hr/documents'
@@ -1268,6 +1280,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/soft-deleted'
     | '/_authenticated/coming-soon/$name'
     | '/_authenticated/department/$dept'
+    | '/_authenticated/facility/radiology-templates'
     | '/_authenticated/facility/staff'
     | '/_authenticated/hr/admin'
     | '/_authenticated/hr/documents'
@@ -1867,6 +1880,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDepartmentDeptRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/facility/radiology-templates': {
+      id: '/_authenticated/facility/radiology-templates'
+      path: '/facility/radiology-templates'
+      fullPath: '/facility/radiology-templates'
+      preLoaderRoute: typeof AuthenticatedFacilityRadiologyTemplatesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/facility/staff': {
       id: '/_authenticated/facility/staff'
       path: '/facility/staff'
@@ -2110,6 +2130,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminSoftDeletedRoute: typeof AuthenticatedAdminSoftDeletedRoute
   AuthenticatedComingSoonNameRoute: typeof AuthenticatedComingSoonNameRoute
   AuthenticatedDepartmentDeptRoute: typeof AuthenticatedDepartmentDeptRoute
+  AuthenticatedFacilityRadiologyTemplatesRoute: typeof AuthenticatedFacilityRadiologyTemplatesRoute
   AuthenticatedFacilityStaffRoute: typeof AuthenticatedFacilityStaffRoute
   AuthenticatedHrAdminRoute: typeof AuthenticatedHrAdminRoute
   AuthenticatedHrDocumentsRoute: typeof AuthenticatedHrDocumentsRoute
@@ -2205,6 +2226,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminSoftDeletedRoute: AuthenticatedAdminSoftDeletedRoute,
   AuthenticatedComingSoonNameRoute: AuthenticatedComingSoonNameRoute,
   AuthenticatedDepartmentDeptRoute: AuthenticatedDepartmentDeptRoute,
+  AuthenticatedFacilityRadiologyTemplatesRoute:
+    AuthenticatedFacilityRadiologyTemplatesRoute,
   AuthenticatedFacilityStaffRoute: AuthenticatedFacilityStaffRoute,
   AuthenticatedHrAdminRoute: AuthenticatedHrAdminRoute,
   AuthenticatedHrDocumentsRoute: AuthenticatedHrDocumentsRoute,

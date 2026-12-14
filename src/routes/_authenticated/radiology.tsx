@@ -19,7 +19,7 @@ import { useEncounterMap, encounterCounts, type EncounterFilter } from "@/hooks/
 import { EncounterTabs } from "@/components/encounter-tabs";
 import { Pager, usePager } from "@/components/pager";
 import { isSearching, startOfTodayISO } from "@/lib/today-scope";
-import { ImagingThumb, RadiologyTemplateManager } from "@/components/radiology-extras";
+import { ImagingThumb } from "@/components/radiology-extras";
 
 export const Route = createFileRoute("/_authenticated/radiology")({ head: () => ({ meta: [{ title: "Radiology | Litu Vault" }, { name: "description", content: "Radiology workspace for the selected healthcare facility." }, { property: "og:title", content: "Radiology | Litu Vault" }, { property: "og:description", content: "Radiology workspace for the selected healthcare facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }), component: () => <RoleGate path="/radiology"><RadPortal /></RoleGate> });
 
@@ -189,7 +189,6 @@ function RadPortal() {
           <h1 className="flex items-center gap-2 text-2xl font-semibold"><ScanLine className="h-6 w-6 text-primary" /> Radiology portal</h1>
           <p className="text-sm text-muted-foreground">Schedule imaging and publish reports.</p>
         </div>
-        {canWork && <RadiologyTemplateManager />}
       </div>
 
       <div className="rounded-lg border bg-card">
