@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { DEPARTMENT_ROLES, canEditDepartmentRole } from "./facility-staff-rules";
+import { DEPARTMENT_ROLES, canEditDepartmentRole, canRemoveFromBranch, isStaffAccount } from "./facility-staff-rules";
 import { resolveWorkspaceRoles } from "./administrator-access";
 
 describe("branch departmental assignments", () => {
@@ -19,5 +19,22 @@ describe("branch departmental assignments", () => {
     assert.deepEqual(resolveWorkspaceRoles(["facility_admin"], memberships, "branch-a"), ["facility_admin"]);
     assert.deepEqual(resolveWorkspaceRoles(["facility_admin"], memberships, "branch-b"), ["nurse"]);
     assert.deepEqual(resolveWorkspaceRoles(["facility_admin"], memberships, "unassigned"), []);
+  });
+  it("keeps patients, athletes and platform administrators off the branch staff list", () => {
+    assert.equal(isStaffAccount("patient", []), false);
+    assert.equal(isStaffAccount("athlete", ["nurse"]), false);
+    assert.equal(isStaffAccount("superadmin", []), false);
+    assert.equal(isStaffAccount(null, ["patient"]), false);
+    assert.equal(isStaffAccount(null, ["superadmin"]), false);
+    assert.equal(isStaffAccount(null, []), true);
+    assert.equal(isStaffAccount(null, ["patient", "nurse"]), true);
+    assert.equal(isStaffAccount("nurse", ["patient"]), true);
+  });
+  it("lets a branch administrator remove departmental staff but not themselves or administrators", () => {
+    assert.equal(canRemoveFromBranch("nurse", false), true);
+    assert.equal(canRemoveFromBranch(null, false), true);
+    assert.equal(canRemoveFromBranch("nurse", true), false);
+    assert.equal(canRemoveFromBranch("facility_admin", false), false);
+    assert.equal(canRemoveFromBranch("superadmin", false), false);
   });
 });

@@ -71,3 +71,13 @@
 - [ ] Consultation fee at check-in; vitals duplicate guard
 - [ ] Requests: storekeeper/facility admin approvers, store dashboard tickets
 - [ ] Drug catalog dedupe SQL (staged; external database must run it)
+
+# Doctor station, branch staff, messages and admin clean-up
+- [ ] Admitted patients on the visit screen: ward rounds timeline with automatic round charge, inpatient discharge suite with recorded diagnoses; outpatients unchanged.
+- [ ] Whole-KES inputs for store receiving and instrument service logs.
+- [ ] Branch staff: hide patients, athletes and platform admins; remove-from-branch action.
+- [ ] Messages: patient sender names, one conversation per person, in-app attachment viewer.
+- [ ] Facility Admin menu without store/procurement links; executive KPIs on the dashboard; radiology templates beside lab templates.
+- [ ] Service catalog department selector and delete; delete ward with occupied-bed check.
+- [ ] HR links open the right view; tabs kept in the page address.
+- [ ] Apply docs/staged-migrations/ward-round-billing-fix.sql on the external database (replaces the earlier ward-round trigger, which calls the bill function with the wrong arguments).

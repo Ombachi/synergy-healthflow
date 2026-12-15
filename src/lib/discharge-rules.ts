@@ -151,3 +151,20 @@ export const DEFAULT_RED_FLAGS = [
 ];
 
 export const DEFAULT_DIET = "Eat a balanced diet, drink plenty of clean water, and avoid alcohol while on medication.";
+
+export interface RecordedDiagnosis { diagnosis: string | null; icd_code: string | null; is_primary?: boolean | null }
+
+/** One diagnosis line for the discharge summary: recorded ICD-11 diagnoses (primary first), then the admitting diagnosis when it adds something. */
+export function composeDischargeDiagnosis(admittingDiagnosis: string | null | undefined, recorded: RecordedDiagnosis[]): string {
+  const parts: string[] = [];
+  const seen = new Set<string>();
+  const add = (name: string | null | undefined, code?: string | null) => {
+    const n = String(name ?? "").trim();
+    if (!n || seen.has(n.toLowerCase())) return;
+    seen.add(n.toLowerCase());
+    parts.push(code && code.trim() ? `${n} (ICD-11 ${code.trim()})` : n);
+  };
+  for (const d of [...recorded].sort((a, b) => Number(!!b.is_primary) - Number(!!a.is_primary))) add(d.diagnosis, d.icd_code);
+  add(admittingDiagnosis);
+  return parts.join("; ");
+}

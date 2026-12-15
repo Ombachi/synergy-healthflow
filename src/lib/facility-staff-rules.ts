@@ -13,6 +13,25 @@ export function canEditDepartmentRole(role: string | null): boolean {
   return !PROTECTED_STAFF_ROLES.includes(role ?? "");
 }
 
+/** Accounts that are not staff of a branch: they never appear on the branch staff list. */
+export const NON_STAFF_ROLES = ["patient", "athlete", "superadmin"];
+
+export function isBranchStaffRole(role: string | null | undefined): boolean {
+  return !NON_STAFF_ROLES.includes(String(role ?? ""));
+}
+
+/** With no branch role set, the account's own roles decide: purely patient/athlete/platform accounts are not staff. */
+export function isStaffAccount(branchRole: string | null | undefined, accountRoles: string[]): boolean {
+  if (!isBranchStaffRole(branchRole)) return false;
+  if (branchRole) return true;
+  return accountRoles.length === 0 || accountRoles.some((r) => !NON_STAFF_ROLES.includes(r));
+}
+
+/** A branch administrator may remove departmental staff, never themselves or another administrator. */
+export function canRemoveFromBranch(role: string | null | undefined, isSelf: boolean): boolean {
+  return !isSelf && !["superadmin", "facility_admin", "admin"].includes(String(role ?? ""));
+}
+
 export function roleLabel(role: string | null): string {
   return role ? role.replaceAll("_", " ") : "Unassigned";
 }

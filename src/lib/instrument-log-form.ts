@@ -8,6 +8,8 @@ export interface LogField {
   /** Prefill with the current date/time so the entry can be saved in one click. */
   defaultNow?: boolean;
   required?: boolean;
+  /** A number typed in Kenyan Shillings and stored as cents. */
+  money?: boolean;
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -39,7 +41,8 @@ export function buildLogPayload(fields: LogField[], values: Record<string, strin
     if (f.type === "number") {
       const n = Number(raw);
       if (!Number.isFinite(n)) throw new Error(`${f.label} must be a number.`);
-      payload[f.key] = n;
+      if (f.money && n < 0) throw new Error(`${f.label} cannot be negative.`);
+      payload[f.key] = f.money ? Math.round(n * 100) : n;
     } else if (f.type === "datetime") {
       const t = new Date(raw);
       if (Number.isNaN(t.getTime())) throw new Error(`${f.label} is not a valid date and time.`);
