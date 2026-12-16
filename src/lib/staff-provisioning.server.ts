@@ -79,3 +79,23 @@ export async function provisionFacilityAccount(input: ProvisionInput): Promise<{
   if (membership.error) await fail("branch assignment", membership.error.message);
   return { userId, created };
 }
+
+/** Account-wide roles per user, read with the privileged client; callers must have authorised the request. Unknown on failure. */
+export async function accountRolesFor(userIds: string[]): Promise<Map<string, string[]>> {
+  const map = new Map<string, string[]>();
+  for (let i = 0; i < userIds.length; i += 200) {
+    const { data, error } = await supabaseAdmin.from("user_roles").select("user_id, role").in("user_id", userIds.slice(i, i + 200));
+    if (error) { console.error("[staff-provisioning] role lookup failed:", error.message); continue; }
+    for (const row of (data ?? []) as { user_id: string; role: string }[]) map.set(row.user_id, [...(map.get(row.user_id) ?? []), row.role]);
+  }
+  return map;
+}
+
+/** Revokes one branch assignment only; the login and its other branches are untouched. Callers must have authorised the request. */
+export async function removeBranchMembership(facilityId: string, userId: string): Promise<void> {
+  const { error } = await supabaseAdmin.from("user_facilities").delete().eq("facility_id", facilityId).eq("user_id", userId);
+  if (error) {
+    console.error("[staff-provisioning] branch removal failed:", error.message);
+    throw new Error("The staff member could not be removed from this branch. Try again.");
+  }
+}

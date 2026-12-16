@@ -1,8 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { DEPARTMENT_ROLES, newStaffSchema } from "./facility-staff-rules";
-import { provisionFacilityAccount } from "./staff-provisioning.server";
+import { DEPARTMENT_ROLES, canRemoveFromBranch, isStaffAccount, newStaffSchema } from "./facility-staff-rules";
+import { accountRolesFor, provisionFacilityAccount, removeBranchMembership } from "./staff-provisioning.server";
 
 export const listFacilityStaff = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -11,18 +11,25 @@ export const listFacilityStaff = createServerFn({ method: "POST" })
     const own = await context.supabase.from("user_facilities").select("role")
       .eq("user_id", context.userId).eq("facility_id", data.facilityId).maybeSingle();
     if (own.error || own.data?.role !== "facility_admin") throw new Error("Facility administrator access required for this branch.");
-    const members = await context.supabase.from("user_facilities").select("user_id, role, is_primary", { count: "exact" })
-      .eq("facility_id", data.facilityId).order("created_at").order("user_id")
-      .range((data.page - 1) * 25, data.page * 25 - 1);
+    // Branches hold few accounts, so the list is filtered after loading: patients, athletes and platform
+    // administrators are not branch staff, and a role filter in the request would fail on older role lists.
+    const members = await context.supabase.from("user_facilities").select("user_id, role, is_primary")
+      .eq("facility_id", data.facilityId).order("created_at").order("user_id").limit(1000);
     if (members.error) throw new Error("Unable to load branch staff. Check branch access and try again.");
-    const rows = members.data ?? [];
-    if (!rows.length) return { members: [], total: members.count ?? 0 };
+    const all = members.data ?? [];
+    const accountRoles = await accountRolesFor(all.map((r) => r.user_id));
+    const staffRows = all.filter((r) => {
+      const roles = accountRoles.get(r.user_id) ?? [];
+      return isStaffAccount(r.role, roles) && !roles.includes("superadmin");
+    });
+    const rows = staffRows.slice((data.page - 1) * 25, data.page * 25);
+    if (!rows.length) return { members: [], total: staffRows.length };
     const profiles = await context.supabase.from("profiles").select("id, full_name")
       .in("id", rows.map((r) => r.user_id));
     if (profiles.error) throw new Error("Unable to load staff names. Check branch profile access and try again.");
     return {
       members: rows.map((r) => ({ ...r, full_name: profiles.data?.find((p) => p.id === r.user_id)?.full_name ?? "Staff member" })),
-      total: members.count ?? 0,
+      total: staffRows.length,
     };
   });
 
@@ -40,6 +47,23 @@ export const setFacilityDepartmentRole = createServerFn({ method: "POST" })
       }
       throw new Error("Role not saved. Only this branch's administrator can change existing departmental staff assignments.");
     }
+    return { ok: true };
+  });
+
+/** Revokes a departmental staff member's assignment to the caller's branch; the login itself is kept. */
+export const removeFacilityStaff = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ facilityId: z.string().uuid(), userId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const own = await context.supabase.from("user_facilities").select("role")
+      .eq("user_id", context.userId).eq("facility_id", data.facilityId).maybeSingle();
+    if (own.error || own.data?.role !== "facility_admin") throw new Error("Facility administrator access required for this branch.");
+    const target = await context.supabase.from("user_facilities").select("role")
+      .eq("user_id", data.userId).eq("facility_id", data.facilityId).maybeSingle();
+    if (target.error) throw new Error("Unable to check this staff member's assignment. Try again.");
+    if (!target.data) throw new Error("This person is no longer assigned to this branch.");
+    if (!canRemoveFromBranch(target.data.role, data.userId === context.userId)) throw new Error("Administrators cannot be removed from the branch here.");
+    await removeBranchMembership(data.facilityId, data.userId);
     return { ok: true };
   });
 

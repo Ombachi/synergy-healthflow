@@ -50,3 +50,18 @@ export function temporaryPasswordFrom(bytes: Uint8Array): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
   return Array.from(bytes, (b) => alphabet[b % alphabet.length] ?? "x").join("");
 }
+
+/** Plain-text welcome note a branch administrator sends to a new staff member. */
+export function onboardingMessage(i: { fullName: string; email: string; password: string; role: string; facilityName: string; signInUrl: string }): string {
+  return [
+    `Hello ${i.fullName.trim()},`,
+    "",
+    `Your Litu Vault account for ${i.facilityName} is ready (${roleLabel(i.role)}).`,
+    "",
+    `Sign in: ${i.signInUrl}`,
+    `Email: ${i.email}`,
+    `Temporary password: ${i.password}`,
+    "",
+    "Please change this password after your first sign-in and do not share it with anyone.",
+  ].join("\n");
+}

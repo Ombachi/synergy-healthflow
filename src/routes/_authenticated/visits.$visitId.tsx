@@ -26,10 +26,22 @@ import { ImagingViewer } from "@/components/imaging-viewer";
 import { CatalogSearch } from "@/components/catalog-search";
 import { DrugPickerInline } from "@/components/drug-picker";
 import { SystemsExamination } from "@/components/systems-examination";
+import { WardRoundsTimeline } from "@/components/ward-rounds-timeline";
+import { InpatientDischargeSuite } from "@/components/inpatient-discharge-suite";
+import type { ActiveAdmission } from "@/components/admission-picker";
 import { NOT_CANCELLED_FILTER, canRemoveOrder, cancelPendingOrder, type CancellableOrderTable } from "@/lib/order-cancel";
 
 
-export const Route = createFileRoute("/_authenticated/visits/$visitId")({  head: () => ({ meta: [{ title: "Visits — Litu Vault" }, { name: "description", content: "Visits workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Visits — Litu Vault" }, { property: "og:description", content: "Visits workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+const VISIT_TABS = ["overview", "vitals", "notes", "orders", "results", "meds", "discharge"] as const;
+type VisitTab = typeof VISIT_TABS[number];
+
+export const Route = createFileRoute("/_authenticated/visits/$visitId")({
+  // The open tab lives in the page address so a refresh or shared link returns to it.
+  validateSearch: (search: Record<string, unknown>): { tab?: string } => {
+    const tab = search["tab"];
+    return typeof tab === "string" && tab ? { tab: tab.slice(0, 30) } : {};
+  },
+  head: () => ({ meta: [{ title: "Visits — Litu Vault" }, { name: "description", content: "Visits workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Visits — Litu Vault" }, { property: "og:description", content: "Visits workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 component: VisitDetail });
 
 interface Visit { id: string; patient_id: string; status: string; reason: string | null; chief_complaint: string | null; triage_level: string | null; notes: string | null; opened_at: string; closed_at: string | null; assigned_doctor_id: string | null; assigned_nurse_id: string | null; current_stage: string | null; examination: unknown | null; facility_id?: string | null }
@@ -145,9 +157,17 @@ function VisitDetail() {
     enabled: !!visit.data,
     queryFn: async () => {
       const { data } = await supabase.from("admissions" as never)
-        .select("id, admitted_at, discharged_at, status, bed_id")
+        .select("*")
         .eq("visit_id", visitId).order("admitted_at", { ascending: false }).limit(1).maybeSingle();
-      return data as { id: string; admitted_at: string; discharged_at: string | null; status: string; bed_id: string | null } | null;
+      const adm = data as unknown as ActiveAdmission | null;
+      if (!adm?.bed_id) return adm;
+      // Bed and ward names are for display only; the admission still loads without them.
+      const bed = await supabase.from("beds" as never).select("code, ward_id").eq("id", adm.bed_id).maybeSingle();
+      const bedRow = bed.data as unknown as { code: string | null; ward_id: string | null } | null;
+      if (!bedRow) return adm;
+      const ward = bedRow.ward_id ? await supabase.from("wards" as never).select("name").eq("id", bedRow.ward_id).maybeSingle() : { data: null };
+      const wardName = (ward.data as unknown as { name: string | null } | null)?.name;
+      return { ...adm, ...(bedRow.code ? { bed_code: bedRow.code } : {}), ...(wardName ? { ward_name: wardName } : {}) };
     },
   });
 
@@ -404,19 +424,26 @@ function VisitDetail() {
     });
   }
 
-  const tabs = [
+  const inpatientNow = !!activeAdmission.data && !activeAdmission.data.discharged_at;
+  const tabs: { key: VisitTab; label: string; icon: typeof Clipboard }[] = [
     { key: "overview", label: "Overview", icon: Clipboard },
     { key: "vitals", label: "Vitals", icon: HeartPulse },
-    { key: "notes", label: "Notes & Dx", icon: Stethoscope },
+    { key: "notes", label: inpatientNow ? "Ward rounds & Dx" : "Notes & Dx", icon: Stethoscope },
     { key: "orders", label: "Orders", icon: Activity },
     { key: "results", label: "Results", icon: FlaskConical },
     { key: "meds", label: "Meds", icon: Pill },
     { key: "discharge", label: "Discharge", icon: CheckCircle2 },
-  ] as const;
-  type TabKey = typeof tabs[number]["key"];
+  ];
 
   // NOTE: every hook must stay above the early returns below.
-  const [tab, setTab] = useState<TabKey>("overview");
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const requestedTab = search.tab === "ward-rounds" ? "notes" : search.tab;
+  const tab: VisitTab = VISIT_TABS.find((k) => k === requestedTab) ?? "overview";
+  const setTab = (key: VisitTab) => {
+    const name = key === "notes" && inpatientNow ? "ward-rounds" : key;
+    void navigate({ to: ".", search: key === "overview" ? {} : { tab: name }, replace: true });
+  };
 
   const patientAge = useMemo(() => {
     const dobStr = patient.data?.date_of_birth;
@@ -576,7 +603,10 @@ function VisitDetail() {
 
           <div className={tab === "notes" ? "space-y-4" : "hidden"}>
             <>
-              {canEditVisit && (
+              {admissionActive && activeAdmission.data && (
+                <WardRoundsTimeline admissionId={activeAdmission.data.id} visitId={visitId} canWrite={canClose} />
+              )}
+              {!admissionActive && canEditVisit && (
                 <div className="rounded-lg border bg-card p-5">
                   <SystemsExamination
                     value={v.examination}
@@ -589,10 +619,12 @@ function VisitDetail() {
                   />
                 </div>
               )}
+              {!admissionActive && (
               <div className="rounded-lg border bg-card p-5">
                 <h2 className="font-medium">Clinical notes (free text)</h2>
                 {canEditVisit && <NotesEditor visitId={visitId} initial={v.notes ?? ""} onSave={(t) => saveNotes.mutate(t)} disabled={saveNotes.isPending} />}
               </div>
+              )}
               {(canClose || (diagnoses.data?.length ?? 0) > 0) && (
                 <div className="rounded-lg border bg-card p-5">
                   <h2 className="flex items-center gap-2 font-medium"><Stethoscope className="h-4 w-4 text-primary" /> Diagnoses (ICD-11)</h2>
@@ -801,7 +833,14 @@ function VisitDetail() {
             </div>
           )}</div>
 
-          <div className={tab === "discharge" ? "space-y-4" : "hidden"}>{canClose && (
+          <div className={tab === "discharge" ? "space-y-4" : "hidden"}>{canClose && admissionActive && activeAdmission.data && (
+            <InpatientDischargeSuite
+              key={activeAdmission.data.id}
+              admission={{ ...activeAdmission.data, patient_name: p?.full_name ?? "Patient" }}
+              recordedDiagnoses={diagnoses.data ?? []}
+              onDischarged={() => { void qc.invalidateQueries({ queryKey: ["visit-admission", visitId] }); void qc.invalidateQueries({ queryKey: ["visit", visitId] }); }}
+            />
+          )}{canClose && !admissionActive && (
             <div className="rounded-lg border bg-card p-5">
               <h2 className="flex items-center gap-2 font-medium"><CheckCircle2 className="h-4 w-4 text-primary" /> Discharge & complete</h2>
               <div className="mt-3 space-y-3">

@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import type { ActiveAdmission } from "@/components/admission-picker";
 import { useBedRates } from "@/hooks/use-bed-accrual-data";
 import { closeDoctorQueueForAdmission } from "@/lib/visit-queue";
-import { DEFAULT_DIET, DEFAULT_RED_FLAGS, aggregateFinalBill, type ClearanceState } from "@/lib/discharge-rules";
+import { DEFAULT_DIET, DEFAULT_RED_FLAGS, aggregateFinalBill, composeDischargeDiagnosis, type ClearanceState, type RecordedDiagnosis } from "@/lib/discharge-rules";
 import { exportTakeHomePDF } from "@/lib/take-home-pdf";
 import { formatKes } from "@/lib/money";
 
@@ -31,11 +31,17 @@ interface MarRow { medication_order_id: string; administered_at: string; status:
  * the medication chart, posts the final bill, prints the take-home pack and releases the bed.
  * Used by the Discharge planning page and by the doctor's Discharge tab. Mount with key={admission.id}.
  */
-export function InpatientDischargeSuite({ admission: sel, onDischarged }: { admission: ActiveAdmission; onDischarged?: () => void }) {
+export function InpatientDischargeSuite({ admission: sel, recordedDiagnoses, onDischarged }: { admission: ActiveAdmission; recordedDiagnoses?: RecordedDiagnosis[]; onDischarged?: () => void }) {
   const qc = useQueryClient();
   const { user } = useAuth();
   const [expected, setExpected] = useState("");
   const [summary, setSummary] = useState({ diagnosis: "", course: "", medications: "", follow_up: "" });
+  // Recorded ICD-11 diagnoses (primary first) plus the admitting diagnosis fill the field until the doctor edits it.
+  const recordedDx = composeDischargeDiagnosis(sel.primary_diagnosis, recordedDiagnoses ?? []);
+  const [dxEdited, setDxEdited] = useState(false);
+  useEffect(() => {
+    if (!dxEdited && recordedDx) setSummary((s) => (s.diagnosis === recordedDx ? s : { ...s, diagnosis: recordedDx }));
+  }, [recordedDx, dxEdited]);
   const [clearance, setClearance] = useState<ClearanceState>({});
   const [ttoDone, setTtoDone] = useState<string[]>([]);
   const [sponsorSigned, setSponsorSigned] = useState(false);
@@ -100,7 +106,7 @@ export function InpatientDischargeSuite({ admission: sel, onDischarged }: { admi
     if (!clinicalData.data) return;
     const { rounds, plans, goals, meds, mar } = clinicalData.data;
 
-    const primary = sel.primary_diagnosis || rounds[rounds.length - 1]?.assessment || "";
+    const primary = recordedDx || rounds[rounds.length - 1]?.assessment || "";
     const admitDate = new Date(sel.admitted_at).toLocaleDateString("en-GB");
 
     const courseLines: string[] = [
@@ -312,7 +318,7 @@ export function InpatientDischargeSuite({ admission: sel, onDischarged }: { admi
         <div className="border-t pt-3">
           <div className="mb-2 flex items-center gap-2 font-medium"><FileText className="h-4 w-4" /> Discharge summary</div>
           <div className="grid gap-2">
-            <div><Label>Diagnosis</Label><Input value={summary.diagnosis} onChange={(e) => setSummary((s) => ({ ...s, diagnosis: e.target.value }))} /></div>
+            <div><Label>Diagnosis</Label><Input value={summary.diagnosis} onChange={(e) => { setDxEdited(true); setSummary((s) => ({ ...s, diagnosis: e.target.value })); }} /></div>
             <div><Label>Hospital course</Label><Textarea rows={6} value={summary.course} onChange={(e) => setSummary((s) => ({ ...s, course: e.target.value }))} /></div>
             <div><Label>Discharge prescriptions (reconciled)</Label><Textarea rows={5} value={summary.medications} onChange={(e) => setSummary((s) => ({ ...s, medications: e.target.value }))} /></div>
             <div><Label>Follow-up</Label><Textarea rows={2} value={summary.follow_up} onChange={(e) => setSummary((s) => ({ ...s, follow_up: e.target.value }))} /></div>
