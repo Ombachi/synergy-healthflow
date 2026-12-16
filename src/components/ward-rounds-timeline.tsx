@@ -64,9 +64,9 @@ export function WardRoundsTimeline({ admissionId, visitId, canWrite }: { admissi
       void qc.invalidateQueries({ queryKey: ["invoices"] });
       void qc.invalidateQueries({ queryKey: ["disc-invoices"] });
       if (!charge) toast.success("Review saved");
-      else if (charge.status === "posted") toast.success(`Review saved and "${WARD_ROUND_LINE}" added to the bill`);
+      else if ("message" in charge) toast.warning(`Review saved, but the charge was not added to the bill: ${charge.message}`);
       else if (charge.status === "already") toast.success("Review saved; it was already on the bill");
-      else toast.warning(`Review saved, but the charge was not added to the bill: ${charge.message}`);
+      else toast.success(`Review saved and "${WARD_ROUND_LINE}" added to the bill`);
     },
     onError: (e: Error) => toast.error(e.message),
   });

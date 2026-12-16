@@ -18,3 +18,6 @@
 - Inpatient lists, pickers and encounter classification share the browser-safe admission lifecycle helper and encounter-owned facility scope, so legacy status imports cannot diverge across workspaces.
 - Patient-only workspace roles are resolved without staff membership; patient record ownership and database access rules remain responsible for private self-service data.
 - Inpatient/outpatient classification of orders and lab search matching live in the browser-safe `src/lib/encounter-type.ts`; an order is inpatient by admission visit or by currently admitted patient, so admissions saved without a visit still classify correctly, and worklist encounter tabs default to "all".
+- Branch staff listing and removal authorize the caller as that branch's administrator with the caller's session, then use the privileged client in `staff-provisioning.server.ts`; the list is filtered after loading so role filters never break on a differing role list.
+- Ward-round charges are posted by `postWardRoundCharge` after the round is saved (database function first, client check second), never by an insert trigger, so a billing fault cannot block clinical notes.
+- Visit and Messages keep the open tab or conversation in the page address (`?tab=`, `?c=`); 1-on-1 threads are folded per contact by `groupThreadsByContact`.

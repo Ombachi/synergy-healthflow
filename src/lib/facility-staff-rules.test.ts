@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { DEPARTMENT_ROLES, canEditDepartmentRole, canRemoveFromBranch, isStaffAccount } from "./facility-staff-rules";
+import { DEPARTMENT_ROLES, canEditDepartmentRole, canRemoveFromBranch, isStaffAccount, onboardingMessage } from "./facility-staff-rules";
 import { resolveWorkspaceRoles } from "./administrator-access";
 
 describe("branch departmental assignments", () => {
@@ -36,5 +36,9 @@ describe("branch departmental assignments", () => {
     assert.equal(canRemoveFromBranch("nurse", true), false);
     assert.equal(canRemoveFromBranch("facility_admin", false), false);
     assert.equal(canRemoveFromBranch("superadmin", false), false);
+  });
+  it("puts the sign-in address, email and temporary password in the welcome message", () => {
+    const text = onboardingMessage({ fullName: "Jane Wanjiru", email: "jane@example.com", password: "Temp12345678", role: "lab_tech", facilityName: "Litu Diagnostics", signInUrl: "https://app.example/auth" });
+    for (const part of ["Jane Wanjiru", "Litu Diagnostics", "https://app.example/auth", "jane@example.com", "Temp12345678", "lab tech"]) assert.ok(text.includes(part));
   });
 });
