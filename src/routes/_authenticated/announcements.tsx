@@ -14,7 +14,12 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useNotifications } from "@/hooks/use-notifications";
 import { toast } from "sonner";
 
-export const Route = createFileRoute("/_authenticated/announcements")({  head: () => ({ meta: [{ title: "Announcements — Litu Vault" }, { name: "description", content: "Announcements workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Announcements — Litu Vault" }, { property: "og:description", content: "Announcements workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+export const Route = createFileRoute("/_authenticated/announcements")({
+  validateSearch: (search: Record<string, unknown>): { view?: string } => {
+    const view = search["view"];
+    return typeof view === "string" && view ? { view: view.slice(0, 20) } : {};
+  },
+  head: () => ({ meta: [{ title: "Announcements — Litu Vault" }, { name: "description", content: "Announcements workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Announcements — Litu Vault" }, { property: "og:description", content: "Announcements workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 component: AnnouncementsPage });
 
 interface Ann { id: string; title: string; body: string; pinned: boolean; published_at: string; expires_at: string | null }
@@ -24,7 +29,11 @@ function AnnouncementsPage() {
   const { user, hasRole } = useAuth();
   const qc = useQueryClient();
   const canPost = hasRole("admin") || hasRole("hr_officer") || hasRole("hr_manager");
-  const [open, setOpen] = useState(false);
+  // "New announcement" in the HR menu opens this page with the form already showing.
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const open = canPost && search.view === "manage";
+  const setOpen = (next: boolean) => void navigate({ to: ".", search: next ? { view: "manage" } : {}, replace: true });
   const [form, setForm] = useState({ title: "", body: "", pinned: false });
   const { notifications, unreadCount, markRead, markAllRead } = useNotifications();
 

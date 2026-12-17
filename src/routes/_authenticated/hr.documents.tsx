@@ -14,6 +14,10 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/hr/documents")({
+  validateSearch: (search: Record<string, unknown>): { view?: string } => {
+    const view = search["view"];
+    return typeof view === "string" && view ? { view: view.slice(0, 20) } : {};
+  },
   head: () => ({ meta: [{ title: "Hr Documents — Litu Vault" }, { name: "description", content: "Hr Documents workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Hr Documents — Litu Vault" }, { property: "og:description", content: "Hr Documents workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: () => (
     <RoleGate path="/hr/documents">
@@ -39,6 +43,11 @@ function DocsPage() {
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState<string>("all");
   const [refresh, setRefresh] = useState(0);
+  // "Upload documents" in the HR menu opens this page with the upload form already showing.
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const uploadOpen = isHR && search.view === "manage";
+  const setUploadOpen = (next: boolean) => void navigate({ to: ".", search: next ? { view: "manage" } : {}, replace: true });
 
   useEffect(() => {
     if (!user) return;
@@ -89,7 +98,7 @@ function DocsPage() {
           <h1 className="text-2xl font-bold">SOPs & Policies</h1>
           <p className="text-sm text-muted-foreground">Organisational knowledge repository. HR can publish new documents; staff can read, download, and acknowledge.</p>
         </div>
-        {isHR && <UploadDialog onDone={() => setRefresh((x) => x + 1)} />}
+        {isHR && <UploadDialog open={uploadOpen} setOpen={setUploadOpen} onDone={() => setRefresh((x) => x + 1)} />}
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
@@ -157,9 +166,8 @@ function DocsPage() {
   );
 }
 
-function UploadDialog({ onDone }: { onDone: () => void }) {
+function UploadDialog({ open, setOpen, onDone }: { open: boolean; setOpen: (next: boolean) => void; onDone: () => void }) {
   const { user } = useAuth();
-  const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [version, setVersion] = useState("1.0");

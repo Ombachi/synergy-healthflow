@@ -8,10 +8,14 @@ import { hrFacilityScope } from "@/lib/hr-facility-rules";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useState } from "react";
 import { toast } from "sonner";
 
-export const Route = createFileRoute("/_authenticated/attendance")({  head: () => ({ meta: [{ title: "Attendance — Litu Vault" }, { name: "description", content: "Attendance workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Attendance — Litu Vault" }, { property: "og:description", content: "Attendance workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+export const Route = createFileRoute("/_authenticated/attendance")({
+  validateSearch: (search: Record<string, unknown>): { view?: string } => {
+    const view = search["view"];
+    return typeof view === "string" && view ? { view: view.slice(0, 20) } : {};
+  },
+  head: () => ({ meta: [{ title: "Attendance — Litu Vault" }, { name: "description", content: "Attendance workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Attendance — Litu Vault" }, { property: "og:description", content: "Attendance workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
 component: AttendancePage });
 
 interface Att { id: string; user_id: string; clock_in: string | null; clock_out: string | null; department: string | null; notes: string | null }
@@ -21,7 +25,10 @@ function AttendancePage() {
   const { activeFacility, roles, loading: facilityLoading, error: facilityError, refresh } = useFacility();
   const qc = useQueryClient();
   const isManager = roles.some(role => ["admin", "hr_officer", "hr_manager", "dept_manager"].includes(role));
-  const [view, setView] = useState("mine");
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const view = search.view === "team" ? "team" : "mine";
+  const setView = (next: string) => void navigate({ to: ".", search: next === "team" ? { view: "team" } : {}, replace: true });
   const managing = isManager && view === "team";
   const ready = !!user && !facilityLoading && !facilityError;
 

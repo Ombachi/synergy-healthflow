@@ -15,13 +15,19 @@ describe("admin sidebar boundaries", () => {
   it("gives facility admin branch operations but no platform provisioning", () => {
     assert.equal(isItemVisibleForRoles("/roster", "hr-management", ["facility_admin"]), false);
     for (const path of ["/beds", "/nursing-station", "/ward-analytics"]) assert.equal(isItemVisibleForRoles(path, "inpatient", ["facility_admin"]), true, path);
-    assert.equal(isItemVisibleForRoles("/inventory", "store", ["facility_admin"]), true);
-    assert.equal(isItemVisibleForRoles("/audit-inventory", "store", ["facility_admin"]), true);
+    assert.equal(isItemVisibleForRoles("/lab-templates", "admin", ["facility_admin"]), true);
     assert.equal(isItemVisibleForRoles("/service-catalog", "admin", ["facility_admin"]), true);
     assert.equal(isItemVisibleForRoles("/service-catalog", "admin", ["superadmin"]), false);
     assert.equal(isItemVisibleForRoles("/facility/radiology-templates", "admin", ["facility_admin"]), true);
     assert.equal(isItemVisibleForRoles("/facility/radiology-templates", "admin", ["superadmin"]), false);
     assert.equal(isItemVisibleForRoles("/admin/facilities", "admin", ["facility_admin"]), false);
     assert.equal(isItemVisibleForRoles("/coming-soon/resuscitation", "emergency", ["facility_admin"]), false);
+  });
+  it("keeps stock and purchasing links out of the facility admin menu", () => {
+    for (const path of ["/inventory", "/store", "/procurement", "/tenders", "/audit-inventory"]) {
+      assert.equal(isItemVisibleForRoles(path, "store", ["facility_admin"]), false, path);
+      assert.equal(isItemVisibleForRoles(path, "store", ["store_keeper"]), true, path);
+    }
+    assert.equal(isItemVisibleForRoles("/orders/stock-requests", "store", ["facility_admin"]), true);
   });
 });

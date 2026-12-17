@@ -635,7 +635,7 @@ function InstrumentWorkspace({ inst, canWrite }: { inst: Instrument; canWrite: b
               { key: "vendor", label: "Vendor", type: "text" },
               { key: "engineer", label: "Engineer", type: "text" },
               { key: "service_type", label: "Type", type: "select", options: ["preventive", "corrective", "installation", "validation"] },
-              { key: "cost_cents", label: "Cost (KES cents)", type: "number", default: 0 },
+              { key: "cost_cents", label: "Cost (KES)", type: "number", default: 0, money: true },
               { key: "report_ref", label: "Service report ref", type: "text" },
               { key: "next_service_due", label: "Next service due", type: "date" },
               { key: "notes", label: "Notes", type: "textarea" },

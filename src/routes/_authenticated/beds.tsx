@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { BedDouble, Plus, ArrowRightLeft, LogOut as LogOutIcon, Pencil } from "lucide-react";
+import { BedDouble, Plus, ArrowRightLeft, LogOut as LogOutIcon, Pencil, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { RoleGate } from "@/components/role-gate";
 import { useFacility } from "@/components/facility-context";
 import { operationalScope } from "@/lib/facility-scope";
+import { wardDeleteBlocker } from "@/lib/ward-rules";
 
 export const Route = createFileRoute("/_authenticated/beds")({
   head: () => ({ meta: [{ title: "Beds — Litu Vault" }, { name: "description", content: "Beds workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Beds — Litu Vault" }, { property: "og:description", content: "Beds workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -88,6 +89,34 @@ function BedsPage() {
     },
     onSuccess: () => { toast.success("Ward updated"); setEditWard(null); qc.invalidateQueries({ queryKey: ["wards"] }); qc.invalidateQueries({ queryKey: ["wards-with-availability"] }); },
     onError: (e: Error) => toast.error(e.message),
+  });
+  // Checks the ward's beds afresh at the moment of deleting, so a patient admitted a minute ago still blocks it.
+  const deleteWard = useMutation({
+    mutationFn: async (ward: Ward) => {
+      const bedRows = await supabase.from("beds" as never).select("id, status").eq("ward_id", ward.id);
+      if (bedRows.error) throw new Error(bedRows.error.message);
+      const wardBeds = (bedRows.data as unknown as { id: string; status: string | null }[]) ?? [];
+      let inUse: (string | null)[] = [];
+      if (wardBeds.length) {
+        const active = await supabase.from("admissions" as never).select("bed_id").eq("status", "active").in("bed_id", wardBeds.map((b) => b.id) as never);
+        if (active.error) throw new Error(active.error.message);
+        inUse = ((active.data as unknown as { bed_id: string | null }[]) ?? []).map((a) => a.bed_id);
+      }
+      const blocker = wardDeleteBlocker(wardBeds, inUse);
+      if (blocker) throw new Error(`${ward.name} cannot be deleted: ${blocker}`);
+      const history = "This ward has past admission or transfer records, so it cannot be deleted. Its beds can stay empty instead.";
+      if (wardBeds.length) {
+        const delBeds = await supabase.from("beds" as never).delete().eq("ward_id", ward.id).select("id");
+        if (delBeds.error) throw new Error(delBeds.error.code === "23503" ? history : delBeds.error.message);
+        if (((delBeds.data as unknown[] | null)?.length ?? 0) < wardBeds.length) throw new Error("You do not have permission to delete this ward's beds.");
+      }
+      const delWard = await supabase.from("wards" as never).delete().eq("id", ward.id).select("id");
+      if (delWard.error) throw new Error(delWard.error.code === "23503" ? history : delWard.error.message);
+      if (!(delWard.data as unknown[] | null)?.length) throw new Error("You do not have permission to delete this ward.");
+    },
+    onSuccess: () => { toast.success("Ward deleted"); },
+    onError: (e: Error) => toast.error(e.message),
+    onSettled: () => { qc.invalidateQueries({ queryKey: ["wards"] }); qc.invalidateQueries({ queryKey: ["beds"] }); qc.invalidateQueries({ queryKey: ["wards-with-availability"] }); },
   });
   const saveRate = useMutation({
     mutationFn: async ({ wardId, cents }: { wardId: string; cents: number }) => {
@@ -180,6 +209,16 @@ function BedsPage() {
                       <Button size="sm" variant="ghost" className="h-7 px-2" aria-label={`Edit ${w.name}`}
                         onClick={() => { setEditWard(w); setEditForm({ name: w.name, code: w.code ?? "", department: w.department ?? "", notes: w.notes ?? "" }); }}>
                         <Pencil className="h-3.5 w-3.5" /> Edit
+                      </Button>
+                    )}
+                    {isAdmin && (
+                      <Button size="sm" variant="ghost" className="h-7 px-2 text-destructive" aria-label={`Delete ${w.name}`} disabled={deleteWard.isPending}
+                        onClick={() => {
+                          const blocker = wardDeleteBlocker(wb, (admissions.data ?? []).map((a) => a.bed_id));
+                          if (blocker) { toast.error(`${w.name} cannot be deleted: ${blocker}`); return; }
+                          if (window.confirm(`Delete ${w.name}${wb.length ? ` and its ${wb.length} empty bed${wb.length === 1 ? "" : "s"}` : ""}? This cannot be undone.`)) deleteWard.mutate(w);
+                        }}>
+                        <Trash2 className="h-3.5 w-3.5" /> Delete
                       </Button>
                     )}
                   </span>

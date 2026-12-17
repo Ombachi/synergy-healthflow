@@ -74,10 +74,12 @@
 
 # Doctor station, branch staff, messages and admin clean-up
 - [ ] Admitted patients on the visit screen: built (ward rounds timeline with charge, discharge suite with recorded diagnoses, tab in page address); not yet tried signed in.
-- [ ] Whole-KES inputs for store receiving and instrument service logs.
+- [x] Whole-KES inputs for store receiving and instrument service logs.
 - [ ] Branch staff: filter, remove-from-branch and login-sharing card built; not yet tried signed in.
 - [ ] Messages: one conversation per person, patient names and in-app attachment viewer built; not yet tried signed in.
-- [ ] Facility Admin menu without store/procurement links; executive KPIs on the dashboard; radiology templates beside lab templates.
-- [ ] Service catalog department selector and delete; delete ward with occupied-bed check.
-- [ ] HR links open the right view; tabs kept in the page address.
+- [x] Facility Admin menu without store/procurement links.
+- [ ] Executive KPIs on the dashboard; radiology templates beside lab templates.
+- [ ] Service catalog department selector and delete; delete ward with occupied-bed check: built; not yet tried signed in (needs a facility admin login).
+- [ ] Lab "Edit test & price" dialog: built; not yet tried signed in.
+- [ ] HR links open the right view (team attendance, upload documents, new announcement): built; not yet tried signed in.
 - [ ] Apply docs/staged-migrations/ward-round-billing-fix.sql on the external database (replaces the earlier ward-round trigger, which calls the bill function with the wrong arguments).

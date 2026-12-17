@@ -13,6 +13,7 @@ import { StockRequestInbox } from "@/components/stock-request-inbox";
 import { StaffRequestTickets } from "@/components/staff-request-tickets";
 import { toast } from "sonner";
 import { isSearching, startOfTodayISO } from "@/lib/today-scope";
+import { kesToCents } from "@/lib/money";
 
 export const Route = createFileRoute("/_authenticated/store")({
   head: () => ({ meta: [{ title: "Store — Litu Vault" }, { name: "description", content: "Store workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Store — Litu Vault" }, { property: "og:description", content: "Store workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -29,7 +30,7 @@ function StoreDashboard() {
   const allowed = hasAnyRole(["admin", "store_keeper", "pharmacist"]);
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ item_id: "", batch_no: "", expiry_date: "", qty: 0, unit_cost_cents: 0, location_id: "" });
+  const [form, setForm] = useState({ item_id: "", batch_no: "", expiry_date: "", qty: 0, unit_cost: "", location_id: "" });
 
   const items = useQuery({
     queryKey: ["store-items"],
@@ -84,6 +85,8 @@ function StoreDashboard() {
 
   async function receiveStock() {
     if (!form.item_id || !form.qty) return toast.error("Pick an item and quantity");
+    const unitCostCents = form.unit_cost.trim() === "" ? 0 : kesToCents(form.unit_cost);
+    if (unitCostCents === null) return toast.error("Enter the unit cost in KES, for example 1500");
     const { data: grn, error: e1 } = await supabase.from("goods_received_notes" as never)
       .insert({ received_by: user?.id, notes: "Manual receipt" } as never).select().single();
     if (e1) return toast.error(e1.message);
@@ -93,13 +96,13 @@ function StoreDashboard() {
       batch_no: form.batch_no || null,
       expiry_date: form.expiry_date || null,
       qty: form.qty,
-      unit_cost_cents: form.unit_cost_cents,
+      unit_cost_cents: unitCostCents,
       location_id: form.location_id || null,
     } as never);
     if (e2) return toast.error(e2.message);
     toast.success("Stock received");
     setOpen(false);
-    setForm({ item_id: "", batch_no: "", expiry_date: "", qty: 0, unit_cost_cents: 0, location_id: "" });
+    setForm({ item_id: "", batch_no: "", expiry_date: "", qty: 0, unit_cost: "", location_id: "" });
     qc.invalidateQueries({ queryKey: ["store-items"] });
     qc.invalidateQueries({ queryKey: ["store-batches"] });
     qc.invalidateQueries({ queryKey: ["store-grns"] });
@@ -139,7 +142,7 @@ function StoreDashboard() {
                 <div><Label>Batch no</Label><Input value={form.batch_no} onChange={(e) => setForm({ ...form, batch_no: e.target.value })} /></div>
                 <div><Label>Expiry</Label><Input type="date" value={form.expiry_date} onChange={(e) => setForm({ ...form, expiry_date: e.target.value })} /></div>
                 <div><Label>Quantity</Label><Input type="number" value={form.qty} onChange={(e) => setForm({ ...form, qty: Number(e.target.value) })} /></div>
-                <div><Label>Unit cost (cents)</Label><Input type="number" value={form.unit_cost_cents} onChange={(e) => setForm({ ...form, unit_cost_cents: Number(e.target.value) })} /></div>
+                <div><Label htmlFor="grn-unit-cost">Unit cost (KES)</Label><Input id="grn-unit-cost" type="number" min={0} step="0.01" placeholder="e.g. 1500" value={form.unit_cost} onChange={(e) => setForm({ ...form, unit_cost: e.target.value })} /></div>
               </div>
               <div>
                 <Label>Location</Label>

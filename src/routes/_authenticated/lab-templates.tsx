@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Plus, Trash2, FlaskConical } from "lucide-react";
+import { Plus, Trash2, FlaskConical, Pencil } from "lucide-react";
+import { kesToCents } from "@/lib/money";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,13 @@ export const Route = createFileRoute("/_authenticated/lab-templates")({
   component: LabTemplatesPage,
 });
 
-interface Test { id: string; code: string; name: string }
+interface Test { id: string; code: string; name: string; category: string | null; specimen: string | null; price: number | string | null }
+
+/** Lab prices are kept in whole Kenyan Shillings. Returns null when the text is not a valid amount. */
+function parseKesPrice(text: string): number | null {
+  const cents = kesToCents(text);
+  return cents === null ? null : cents / 100;
+}
 interface Tmpl {
   id: string; test_id: string; parameter_name: string; units: string | null;
   reference_range: string | null;
@@ -37,11 +44,13 @@ function LabTemplatesPage() {
   const [form, setForm] = useState({ ...EMPTY });
   const [newOpen, setNewOpen] = useState(false);
   const [newTest, setNewTest] = useState({ name: "", code: "", category: "", specimen: "", price: "" });
+  const [editOpen, setEditOpen] = useState(false);
+  const [editTest, setEditTest] = useState({ name: "", category: "", specimen: "", price: "" });
 
   const tests = useQuery({
     queryKey: ["labtpl-tests"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("lab_tests_catalog" as never).select("id, code, name").order("name");
+      const { data, error } = await supabase.from("lab_tests_catalog" as never).select("id, code, name, category, specimen, price").order("name");
       if (error) throw error; return (data as unknown as Test[]) ?? [];
     },
   });
@@ -103,9 +112,11 @@ function LabTemplatesPage() {
     mutationFn: async () => {
       const name = newTest.name.trim(); const code = newTest.code.trim().toUpperCase();
       if (!name || !code) throw new Error("Test name and code are required");
+      const price = newTest.price.trim() === "" ? null : parseKesPrice(newTest.price);
+      if (newTest.price.trim() !== "" && price === null) throw new Error("Enter the price in KES, for example 1500");
       const { data, error } = await supabase.from("lab_tests_catalog" as never).insert({
         name, code, category: newTest.category.trim() || null, specimen: newTest.specimen.trim() || null,
-        price: newTest.price.trim() === "" ? null : Number(newTest.price),
+        price,
       } as never).select("id").single();
       if (error) throw error; return (data as unknown as { id: string }).id;
     },
@@ -114,6 +125,28 @@ function LabTemplatesPage() {
       setSelectedTest(id); setNewOpen(false);
       setNewTest({ name: "", code: "", category: "", specimen: "", price: "" });
       toast.success("Lab template created — add its parameters");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const updateTest = useMutation({
+    mutationFn: async () => {
+      if (!selectedTest) throw new Error("Select a test first");
+      const name = editTest.name.trim();
+      if (!name) throw new Error("Test name is required");
+      const price = parseKesPrice(editTest.price);
+      if (price === null) throw new Error("Enter the price in KES, for example 1500");
+      const { data, error } = await supabase.from("lab_tests_catalog" as never).update({
+        name, category: editTest.category.trim() || null, specimen: editTest.specimen.trim() || null, price,
+      } as never).eq("id", selectedTest).select("id");
+      if (error) throw new Error(error.message);
+      if (!(data as unknown[] | null)?.length) throw new Error("The test was not updated. You may not have permission to change the lab catalogue.");
+    },
+    onSuccess: () => {
+      setEditOpen(false);
+      qc.invalidateQueries({ queryKey: ["labtpl-tests"] });
+      qc.invalidateQueries({ queryKey: ["lab-tests"] });
+      toast.success("Test and price updated");
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -130,6 +163,9 @@ function LabTemplatesPage() {
   if (!roles.includes("facility_admin")) return <p className="text-sm text-muted-foreground">Lab templates are managed by the facility administrator (lab director).</p>;
 
   const numOrNull = (s: string) => s.trim() === "" ? null : Number(s);
+  const current = tests.data?.find((t) => t.id === selectedTest) ?? null;
+  const priceOf = (t: Test) => Number(t.price ?? 0) || 0;
+  const kes = (n: number) => `KES ${n.toLocaleString("en-KE")}`;
 
   return (
     <div className="space-y-4">
@@ -149,7 +185,7 @@ function LabTemplatesPage() {
                 <div><Label htmlFor="nt-cat">Category</Label><Input id="nt-cat" value={newTest.category} onChange={(e) => setNewTest({ ...newTest, category: e.target.value })} /></div>
                 <div><Label htmlFor="nt-spec">Specimen</Label><Input id="nt-spec" value={newTest.specimen} onChange={(e) => setNewTest({ ...newTest, specimen: e.target.value })} /></div>
               </div>
-              <div><Label htmlFor="nt-price">Price</Label><Input id="nt-price" type="number" min="0" value={newTest.price} onChange={(e) => setNewTest({ ...newTest, price: e.target.value })} /></div>
+              <div><Label htmlFor="nt-price">Price (KES)</Label><Input id="nt-price" type="number" min="0" placeholder="e.g. 1500" value={newTest.price} onChange={(e) => setNewTest({ ...newTest, price: e.target.value })} /></div>
             </div>
             <DialogFooter><Button onClick={() => createTest.mutate()} disabled={createTest.isPending}>Create template</Button></DialogFooter>
           </DialogContent>
@@ -163,8 +199,8 @@ function LabTemplatesPage() {
             {tests.data?.map((t) => (
               <button key={t.id} onClick={() => setSelectedTest(t.id)}
                 className={`flex w-full items-center justify-between border-b px-3 py-2 text-left text-sm hover:bg-accent/40 ${selectedTest === t.id ? "bg-accent" : ""}`}>
-                <span>{t.name}</span>
-                <span className="text-xs text-muted-foreground">{t.code}</span>
+                <span className="min-w-0"><span className="block truncate">{t.name}</span><span className="text-xs text-muted-foreground">{t.code}</span></span>
+                <span className={`shrink-0 text-xs ${priceOf(t) > 0 ? "text-muted-foreground" : "font-medium text-destructive"}`}>{priceOf(t) > 0 ? kes(priceOf(t)) : "No price"}</span>
               </button>
             ))}
           </div>
@@ -175,7 +211,16 @@ function LabTemplatesPage() {
             <div className="p-6 text-sm text-muted-foreground">Select a test to manage its template.</div>
           ) : (
             <div className="p-4 space-y-4">
-              <div className="flex justify-end">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 text-sm">
+                  <div className="truncate font-medium">{current?.name ?? "Test"}</div>
+                  <div className="text-xs text-muted-foreground">{current && priceOf(current) > 0 ? `Price ${kes(priceOf(current))}` : "No price set — patients are billed KES 0 for this test"}</div>
+                </div>
+                <div className="flex gap-2">
+                <Button variant="outline" size="sm" disabled={!current}
+                  onClick={() => { if (!current) return; setEditTest({ name: current.name, category: current.category ?? "", specimen: current.specimen ?? "", price: priceOf(current) > 0 ? String(priceOf(current)) : "" }); setEditOpen(true); }}>
+                  <Pencil className="h-4 w-4" /> Edit test & price
+                </Button>
                 <Button variant="destructive" size="sm" disabled={removeAll.isPending || deleteTest.isPending || tmpl.isLoading}
                   onClick={() => {
                     if (tmpl.data?.length) { if (window.confirm("Delete every parameter row in this test template? This cannot be undone.")) removeAll.mutate(selectedTest); }
@@ -183,7 +228,26 @@ function LabTemplatesPage() {
                   }}>
                   Delete template
                 </Button>
+                </div>
               </div>
+              <Dialog open={editOpen} onOpenChange={setEditOpen}>
+                <DialogContent>
+                  <DialogHeader><DialogTitle>Edit test & price</DialogTitle></DialogHeader>
+                  <div className="grid gap-3">
+                    <div><Label htmlFor="et-name">Test name</Label><Input id="et-name" value={editTest.name} onChange={(e) => setEditTest({ ...editTest, name: e.target.value })} /></div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div><Label htmlFor="et-cat">Category</Label><Input id="et-cat" value={editTest.category} onChange={(e) => setEditTest({ ...editTest, category: e.target.value })} /></div>
+                      <div><Label htmlFor="et-spec">Specimen</Label><Input id="et-spec" value={editTest.specimen} onChange={(e) => setEditTest({ ...editTest, specimen: e.target.value })} /></div>
+                    </div>
+                    <div><Label htmlFor="et-price">Price (KES)</Label><Input id="et-price" type="number" min="0" placeholder="e.g. 1500" value={editTest.price} onChange={(e) => setEditTest({ ...editTest, price: e.target.value })} /></div>
+                    <p className="text-xs text-muted-foreground">The new price applies to tests ordered from now on. Bills already raised keep their amount.</p>
+                  </div>
+                  <DialogFooter>
+                    <Button variant="ghost" onClick={() => setEditOpen(false)}>Cancel</Button>
+                    <Button onClick={() => updateTest.mutate()} disabled={updateTest.isPending}>{updateTest.isPending ? "Saving…" : "Save changes"}</Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
               <div className="rounded-md border">
                 <table className="w-full text-sm">
                   <thead className="bg-muted/30 text-xs">

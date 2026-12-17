@@ -144,6 +144,9 @@ const ONLY_URLS_BY_ROLE: Partial<Record<AppRole, string[]>> = {
   driver:            ["/dashboard", "/messages", "/mobility/driver", "/mobility/trips"],
 };
 
+// Stock and purchasing belong to the store and procurement teams; Facility Admin keeps page access but no menu links.
+export const FACILITY_ADMIN_HIDDEN_MENU_PATHS = ["/inventory", "/store", "/procurement", "/tenders", "/audit-inventory"];
+
 function urlMatches(url: string, pattern: string): boolean {
   return url === pattern || url.startsWith(`${pattern}/`) || url.startsWith(`${pattern}?`) || (pattern.endsWith("-") || pattern.endsWith("/")) && url.startsWith(pattern);
 }
@@ -154,6 +157,7 @@ export function isItemVisibleForRoles(url: string, groupKey: string | null, role
   if (roles.includes("facility_admin")) {
     if (groupKey === "hr-management") return false;
     if (groupKey === "staff-self-service") return !url.includes("?");
+    if (FACILITY_ADMIN_HIDDEN_MENU_PATHS.some(path => urlMatches(url, path))) return false;
     return FACILITY_OPERATION_PATHS.some(path => urlMatches(url, path));
   }
   if (url === "/orders/stock-requests" && roles.some((r) => ["nurse", "lab_tech", "pharmacist"].includes(r))) return true;
