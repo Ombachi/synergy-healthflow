@@ -97,19 +97,20 @@ function BedsPage() {
       if (bedRows.error) throw new Error(bedRows.error.message);
       const wardBeds = (bedRows.data as unknown as { id: string; status: string | null }[]) ?? [];
       let inUse: (string | null)[] = [];
+      let hasHistory = false;
       if (wardBeds.length) {
-        const active = await supabase.from("admissions" as never).select("bed_id").eq("status", "active").in("bed_id", wardBeds.map((b) => b.id) as never);
-        if (active.error) throw new Error(active.error.message);
-        inUse = ((active.data as unknown as { bed_id: string | null }[]) ?? []).map((a) => a.bed_id);
+        const stays = await supabase.from("admissions" as never).select("bed_id, status").in("bed_id", wardBeds.map((b) => b.id) as never);
+        if (stays.error) throw new Error(stays.error.message);
+        const rows = (stays.data as unknown as { bed_id: string | null; status: string | null }[]) ?? [];
+        inUse = rows.filter((a) => a.status === "active").map((a) => a.bed_id);
+        hasHistory = rows.length > 0;
       }
       const blocker = wardDeleteBlocker(wardBeds, inUse);
       if (blocker) throw new Error(`${ward.name} cannot be deleted: ${blocker}`);
-      const history = "This ward has past admission or transfer records, so it cannot be deleted. Its beds can stay empty instead.";
-      if (wardBeds.length) {
-        const delBeds = await supabase.from("beds" as never).delete().eq("ward_id", ward.id).select("id");
-        if (delBeds.error) throw new Error(delBeds.error.code === "23503" ? history : delBeds.error.message);
-        if (((delBeds.data as unknown[] | null)?.length ?? 0) < wardBeds.length) throw new Error("You do not have permission to delete this ward's beds.");
-      }
+      const history = "This ward has past admission, transfer or admission-request records, so it cannot be deleted. Nothing was changed.";
+      // Past stays keep their ward for history, analytics and bed charges.
+      if (hasHistory) throw new Error(history);
+      // One statement: the ward's beds go with it, or nothing changes at all.
       const delWard = await supabase.from("wards" as never).delete().eq("id", ward.id).select("id");
       if (delWard.error) throw new Error(delWard.error.code === "23503" ? history : delWard.error.message);
       if (!(delWard.data as unknown[] | null)?.length) throw new Error("You do not have permission to delete this ward.");

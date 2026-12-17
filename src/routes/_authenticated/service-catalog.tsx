@@ -64,7 +64,7 @@ function ServiceCatalogPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // Deletes a service outright; one that bills or orders still point to is switched off instead, so past invoices keep their line.
+  // Deletes a service; when the database will not let it go, it is switched off instead. Bills already raised keep their own copy of the line.
   const remove = useMutation({
     mutationFn: async (s: Service): Promise<"deleted" | "deactivated"> => {
       const del = await supabase.from("service_catalog" as never).delete().eq("id", s.id).select("id");
@@ -77,7 +77,7 @@ function ServiceCatalogPage() {
     },
     onSuccess: (outcome) => {
       qc.invalidateQueries({ queryKey: ["service-catalog"] });
-      toast.success(outcome === "deleted" ? "Service deleted" : "This service is already used on bills, so it was switched off instead of deleted.");
+      toast.success(outcome === "deleted" ? "Service deleted" : "This service could not be deleted, so it was switched off instead.");
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -159,7 +159,7 @@ function ServiceCatalogPage() {
                     {s.active ? "Active" : "Inactive"}
                   </Button>
                   <Button size="sm" variant="ghost" className="text-destructive" aria-label={`Delete ${s.name}`} disabled={remove.isPending}
-                    onClick={() => { if (window.confirm(`Delete "${s.name}" from the service catalog? If it is already used on bills it will be switched off instead.`)) remove.mutate(s); }}>
+                    onClick={() => { if (window.confirm(`Delete "${s.name}" from the service catalog? Bills already raised keep their lines.`)) remove.mutate(s); }}>
                     <Trash2 className="h-3 w-3" />
                   </Button>
                 </div>
