@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useSessionTab } from "@/hooks/use-session-tab";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { FileText, Pencil, Plus, Trash2 } from "lucide-react";
@@ -23,7 +24,7 @@ export const Route = createFileRoute("/_authenticated/admin/consent")({
 function ConsentAdmin() {
   const { hasRole } = useAuth();
   const qc = useQueryClient();
-  const [tab, setTab] = useState("templates");
+  const [tab, setTab] = useSessionTab("admin-consent", "templates");
   const isAdmin = hasRole("admin");
 
   const templates = useQuery({

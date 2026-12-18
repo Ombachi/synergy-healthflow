@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { MUST_CHANGE_PASSWORD_KEY } from "./facility-staff-rules";
 
 export interface ProvisionInput {
   email: string;
@@ -36,7 +37,7 @@ export async function provisionFacilityAccount(input: ProvisionInput): Promise<{
   if (!userId) {
     if (!input.password) throw new Error("No account exists for this email. Enter a temporary password to create one.");
     const res = await supabaseAdmin.auth.admin.createUser({
-      email, password: input.password, email_confirm: true, user_metadata: { full_name: fullName },
+      email, password: input.password, email_confirm: true, user_metadata: { full_name: fullName, [MUST_CHANGE_PASSWORD_KEY]: true },
     });
     if (res.error || !res.data.user) {
       const message = res.error?.message ?? "";

@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useSessionTab } from "@/hooks/use-session-tab";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Archive } from "lucide-react";
@@ -16,7 +17,7 @@ export const Route = createFileRoute("/_authenticated/admin/soft-deleted")({
 function SoftDeletedPage() {
   const { hasRole } = useAuth();
   const qc = useQueryClient();
-  const [tab, setTab] = useState("patients");
+  const [tab, setTab] = useSessionTab("admin-soft-deleted", "patients");
 
   if (!hasRole("admin")) return <p className="text-muted-foreground">Admin only.</p>;
 

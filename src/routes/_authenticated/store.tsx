@@ -14,6 +14,7 @@ import { StaffRequestTickets } from "@/components/staff-request-tickets";
 import { toast } from "sonner";
 import { isSearching, startOfTodayISO } from "@/lib/today-scope";
 import { kesToCents } from "@/lib/money";
+import { STOCK_CATEGORIES } from "@/lib/stock-category";
 
 export const Route = createFileRoute("/_authenticated/store")({
   head: () => ({ meta: [{ title: "Store — Litu Vault" }, { name: "description", content: "Store workspace in Litu Vault, scoped to your active facility." }, { property: "og:title", content: "Store — Litu Vault" }, { property: "og:description", content: "Store workspace in Litu Vault, scoped to your active facility." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -21,7 +22,7 @@ export const Route = createFileRoute("/_authenticated/store")({
 });
 
 interface Batch { id: string; item_id: string; batch_no: string | null; expiry_date: string | null; qty_on_hand: number; location_id: string | null }
-interface Item { id: string; name: string; quantity: number; reorder_threshold: number }
+interface Item { id: string; name: string; quantity: number; reorder_threshold: number; category: string | null }
 interface Location { id: string; name: string; kind: string }
 interface GRN { id: string; received_at: string; notes: string | null; po_id: string | null }
 
@@ -30,12 +31,12 @@ function StoreDashboard() {
   const allowed = hasAnyRole(["admin", "store_keeper", "pharmacist"]);
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ item_id: "", batch_no: "", expiry_date: "", qty: 0, unit_cost: "", location_id: "" });
+  const [form, setForm] = useState({ item_id: "", category: "", batch_no: "", expiry_date: "", qty: 0, unit_cost: "", location_id: "" });
 
   const items = useQuery({
     queryKey: ["store-items"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("inventory_items" as never).select("id, name, quantity, reorder_threshold").order("name");
+      const { data, error } = await supabase.from("inventory_items" as never).select("id, name, quantity, reorder_threshold, category").order("name");
       if (error) throw error;
       return (data as unknown as Item[]) ?? [];
     },
@@ -85,6 +86,7 @@ function StoreDashboard() {
 
   async function receiveStock() {
     if (!form.item_id || !form.qty) return toast.error("Pick an item and quantity");
+    if (!form.category) return toast.error("Choose a category. Medicines go under Pharmaceutical.");
     const unitCostCents = form.unit_cost.trim() === "" ? 0 : kesToCents(form.unit_cost);
     if (unitCostCents === null) return toast.error("Enter the unit cost in KES, for example 1500");
     const { data: grn, error: e1 } = await supabase.from("goods_received_notes" as never)
@@ -100,9 +102,15 @@ function StoreDashboard() {
       location_id: form.location_id || null,
     } as never);
     if (e2) return toast.error(e2.message);
+    const item = items.data?.find((i) => i.id === form.item_id);
+    if (item && (item.category ?? "") !== form.category) {
+      const { error: e3 } = await supabase.from("inventory_items" as never).update({ category: form.category } as never).eq("id", form.item_id);
+      if (e3) toast.warning(`Stock received, but the category could not be saved: ${e3.message}`);
+      else qc.invalidateQueries({ queryKey: ["pharm-inv"] });
+    }
     toast.success("Stock received");
     setOpen(false);
-    setForm({ item_id: "", batch_no: "", expiry_date: "", qty: 0, unit_cost: "", location_id: "" });
+    setForm({ item_id: "", category: "", batch_no: "", expiry_date: "", qty: 0, unit_cost: "", location_id: "" });
     qc.invalidateQueries({ queryKey: ["store-items"] });
     qc.invalidateQueries({ queryKey: ["store-batches"] });
     qc.invalidateQueries({ queryKey: ["store-grns"] });
@@ -133,10 +141,19 @@ function StoreDashboard() {
             <div className="space-y-3">
               <div>
                 <Label>Item</Label>
-                <select className="w-full rounded border bg-background p-2 text-sm" value={form.item_id} onChange={(e) => setForm({ ...form, item_id: e.target.value })}>
+                <select className="w-full rounded border bg-background p-2 text-sm" value={form.item_id} onChange={(e) => setForm({ ...form, item_id: e.target.value, category: items.data?.find((i) => i.id === e.target.value)?.category ?? "" })}>
                   <option value="">Select item…</option>
                   {items.data?.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
                 </select>
+              </div>
+              <div>
+                <Label htmlFor="grn-category">Category</Label>
+                <select id="grn-category" className="w-full rounded border bg-background p-2 text-sm" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+                  <option value="">Select category…</option>
+                  {STOCK_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  {form.category && !STOCK_CATEGORIES.includes(form.category) && <option value={form.category}>{form.category}</option>}
+                </select>
+                <p className="mt-1 text-xs text-muted-foreground">Medicines must be Pharmaceutical to appear in Pharmacy.</p>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div><Label>Batch no</Label><Input value={form.batch_no} onChange={(e) => setForm({ ...form, batch_no: e.target.value })} /></div>

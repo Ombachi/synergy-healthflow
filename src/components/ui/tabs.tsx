@@ -3,7 +3,43 @@ import * as TabsPrimitive from "@radix-ui/react-tabs";
 
 import { cn } from "@/lib/utils";
 
-const Tabs = TabsPrimitive.Root;
+/**
+ * Tabs that are not driven by the page remember the last tab opened on that page for the browser session,
+ * so leaving a page and coming back does not reset it.
+ */
+const Tabs = React.forwardRef<
+  React.ElementRef<typeof TabsPrimitive.Root>,
+  React.ComponentPropsWithoutRef<typeof TabsPrimitive.Root>
+>(({ value, defaultValue, onValueChange, ...props }, ref) => {
+  const controlled = value !== undefined;
+  const [stored, setStored] = React.useState(defaultValue);
+  const storageKey = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (controlled || !defaultValue) return;
+    storageKey.current = `tab:auto:${window.location.pathname}:${defaultValue}`;
+    try {
+      const saved = sessionStorage.getItem(storageKey.current);
+      if (saved) setStored(saved);
+    } catch { /* storage unavailable */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const current = controlled ? value : stored;
+  return (
+    <TabsPrimitive.Root
+      ref={ref}
+      {...props}
+      {...(current !== undefined ? { value: current } : {})}
+      onValueChange={(next) => {
+        if (!controlled) {
+          setStored(next);
+          try { if (storageKey.current) sessionStorage.setItem(storageKey.current, next); } catch { /* storage full */ }
+        }
+        onValueChange?.(next);
+      }}
+    />
+  );
+});
+Tabs.displayName = "Tabs";
 
 const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,

@@ -65,3 +65,14 @@ export function onboardingMessage(i: { fullName: string; email: string; password
     "Please change this password after your first sign-in and do not share it with anyone.",
   ].join("\n");
 }
+
+/** Account marker set when a login is created with a temporary password; cleared once the person sets their own. */
+export const MUST_CHANGE_PASSWORD_KEY = "must_change_password";
+
+/** Why a first-sign-in password is refused, or null when it can be saved. */
+export function newPasswordProblem(password: string, confirm: string): string | null {
+  if (password.length < MIN_TEMP_PASSWORD_LENGTH) return `Use at least ${MIN_TEMP_PASSWORD_LENGTH} characters.`;
+  if (password.length > 72) return "Use at most 72 characters.";
+  if (password !== confirm) return "The two passwords do not match.";
+  return null;
+}

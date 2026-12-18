@@ -57,7 +57,8 @@ export function useAuthState(): AuthState {
         fetchProfile(s.user.id),
       ]);
       if (!active) return;
-      setRoles(roleRows);
+      // Same roles keep the same list, so a session event on returning to the browser tab does not reload the workspace.
+      setRoles((prev) => prev.length === roleRows.length && roleRows.every((r) => prev.includes(r)) ? prev : roleRows);
       setProfile(profileRow);
       setLoading(false);
     }

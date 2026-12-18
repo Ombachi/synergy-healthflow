@@ -1,4 +1,5 @@
 import { useFacility } from "@/components/facility-context";
+import { isMedicationCategory } from "@/lib/stock-category";
 import { operationalScope, facilityOrLegacyFilter, fetchInChunks } from "@/lib/facility-scope";
 import { showPrescriptionOnWorklist } from "@/lib/worklist-rules";
 import { createFileRoute } from "@tanstack/react-router";
@@ -81,6 +82,9 @@ function PharmacyPortal() {
     if (error) throw error; return (data as unknown as InvItem[]) ?? [];
   }});
 
+  // Pharmacy works with medicines only; gloves, linen, reagents and other stock stay out of the dispense list.
+  const meds = (inv.data ?? []).filter((i) => isMedicationCategory(i.category));
+
   const visitIds = Array.from(new Set((rx.data ?? []).map((r) => r.visit_id).filter(Boolean)));
   const visitPatients = useQuery({
     queryKey: ["pharm-visit-patients", facilityId, visitIds.join(",")], enabled: visitIds.length > 0,
@@ -119,7 +123,7 @@ function PharmacyPortal() {
 
   /** Fuzzy-match an inventory item to a medication string (first significant token). */
   function suggestInventoryId(medication: string): string {
-    const items = inv.data ?? [];
+    const items = meds;
     if (!items.length) return "";
     const med = medication.toLowerCase();
     // exact substring match on medication name first
@@ -167,7 +171,7 @@ function PharmacyPortal() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const lowStock = inv.data?.filter((i) => i.quantity <= i.reorder_threshold) ?? [];
+  const lowStock = meds.filter((i) => i.quantity <= i.reorder_threshold);
 
   const statusOf = (r: Rx) => dispenses.data?.find((d) => d.prescription_id === r.id) ? "dispensed" : "pending";
   // Worklist rows: all undispensed prescriptions plus today's dispensed ones; a search shows everything it finds.
@@ -297,10 +301,10 @@ function PharmacyPortal() {
           <DialogHeader><DialogTitle>Dispense: {dispOpen?.medication}</DialogTitle></DialogHeader>
           <div className="space-y-2">
             <div>
-              <Label>Search inventory</Label>
+              <Label>Search medicines in stock</Label>
               <div className="relative">
                 <Search className="absolute left-2 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-                <Input className="h-8 pl-7 text-xs" placeholder="Filter drug items…" value={invSearch}
+                <Input className="h-8 pl-7 text-xs" placeholder="Filter medicines…" value={invSearch}
                   onChange={(e) => setInvSearch(e.target.value)} />
               </div>
             </div>
@@ -309,11 +313,11 @@ function PharmacyPortal() {
               <select className="mt-1 w-full rounded border bg-background px-2 py-1.5 text-sm"
                 value={form.inventory_item_id} onChange={(e) => setForm({ ...form, inventory_item_id: e.target.value })}>
                 <option value="">— none —</option>
-                {(inv.data ?? [])
+                {meds
                   .filter((i) => !invSearch.trim() ? true : i.name.toLowerCase().includes(invSearch.toLowerCase()))
                   .map((i) => <option key={i.id} value={i.id}>{i.name} (qty {i.quantity}){i.category ? ` — ${i.category}` : ""}</option>)}
               </select>
-              <div className="mt-1 text-[11px] text-muted-foreground">Auto-matched by medication name; refine with search if needed.</div>
+              <div className="mt-1 text-[11px] text-muted-foreground">{meds.length === 0 ? "No stock is categorised as Pharmaceutical yet. Set the category on each medicine in Inventory, or dispense without linking stock." : "Only stock categorised as Pharmaceutical is listed. Auto-matched by medication name; refine with search if needed."}</div>
             </div>
             <div><Label>Quantity to dispense</Label><Input type="number" value={form.quantity || ""} onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) })} /></div>
             <div><Label>Instructions to patient</Label><Textarea rows={2} value={form.instructions} onChange={(e) => setForm({ ...form, instructions: e.target.value })} /></div>

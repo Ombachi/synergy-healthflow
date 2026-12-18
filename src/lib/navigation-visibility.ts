@@ -144,6 +144,13 @@ const ONLY_URLS_BY_ROLE: Partial<Record<AppRole, string[]>> = {
   driver:            ["/dashboard", "/messages", "/mobility/driver", "/mobility/trips"],
 };
 
+// Only clinical teams see the "soon" placeholders for clinical screens still being built; finance, stores, HR,
+// records and transport roles get a menu of working pages only.
+const ROLES_SHOWING_PLANNED_ITEMS: AppRole[] = ["doctor", "nurse", "lab_tech", "pharmacist", "physio", "nutritionist", "radiologist", "admin"];
+export function isPlannedItem(url: string): boolean {
+  return url.startsWith("/coming-soon/");
+}
+
 // Stock and purchasing belong to the store and procurement teams; Facility Admin keeps page access but no menu links.
 export const FACILITY_ADMIN_HIDDEN_MENU_PATHS = ["/inventory", "/store", "/procurement", "/tenders", "/audit-inventory"];
 
@@ -163,9 +170,10 @@ export function isItemVisibleForRoles(url: string, groupKey: string | null, role
   if (url === "/orders/stock-requests" && roles.some((r) => ["nurse", "lab_tech", "pharmacist"].includes(r))) return true;
   if (groupKey === "staff-self-service") return roles.some(role => STAFF_ROLES.includes(role));
   if (groupKey === "hr-management") return roles.some(role => HR_MANAGEMENT_ROLES.includes(role));
-  if (roles.length === 0) return true; // let canAccess handle it
+  if (roles.length === 0) return !isPlannedItem(url); // let canAccess handle the rest
   // Item is visible if ANY of the user's roles would show it.
   return roles.some((role) => {
+    if (isPlannedItem(url) && !ROLES_SHOWING_PLANNED_ITEMS.includes(role)) return false;
     const only = ONLY_URLS_BY_ROLE[role];
     if (only) return only.some((p) => urlMatches(url, p));
     if (groupKey && HIDE_GROUPS_BY_ROLE[role]?.includes(groupKey)) return false;

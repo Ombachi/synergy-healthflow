@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   FALLBACK_FACILITIES, loadActiveFacilityId, loadFacilities, saveActiveFacilityId,
@@ -38,6 +38,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
   const [memberships, setMemberships] = useState<{ facility_id: string; role: AppRole | null; is_primary: boolean }[]>([]);
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision((n) => n + 1), []);
+  const loadedFor = useRef<string | null>(null);
 
   useEffect(() => {
     const stored = loadActiveFacilityId();
@@ -48,11 +49,13 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (auth?.loading) { setLoading(true); return; }
     const userId = auth?.user?.id;
-    if (!userId) { setAll([]); setMemberships([]); setError(null); setLoading(false); return; }
+    if (!userId) { loadedFor.current = null; setAll([]); setMemberships([]); setError(null); setLoading(false); return; }
     if (auth.roles.length > 0 && auth.roles.every((r) => r === "patient" || r === "athlete")) {
       setAll([]); setMemberships([]); setError(null); setLoading(false); return;
     }
-    setLoading(true); setError(null);
+    // Only the first load for an account blocks the screen; later refreshes run behind the open page so forms keep what was typed.
+    if (loadedFor.current !== userId) setLoading(true);
+    setError(null);
     let cancelled = false;
     (async () => {
       const [facResult, modResult, memberResult] = await Promise.all([
@@ -97,6 +100,7 @@ export function FacilityProvider({ children }: { children: ReactNode }) {
       setAll(mapped);
       const primary = memberRows.find((m) => m.is_primary)?.facility_id;
       setActiveId((cur) => allowed.some((m) => m.id === cur) ? cur : allowed.find((f) => f.id === primary)?.id ?? allowed[0]?.id ?? "");
+      loadedFor.current = userId;
       setLoading(false);
     })().catch(() => { if (!cancelled) { setAll([]); setError("Unable to load an authorized facility. Check the database connection and staff assignments, then refresh."); setLoading(false); } });
     return () => { cancelled = true; };

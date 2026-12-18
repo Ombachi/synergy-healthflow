@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { STOCK_CATEGORIES } from "@/lib/stock-category";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -85,6 +86,7 @@ function Inventory() {
   const save = useMutation({
     mutationFn: async () => {
       if (!form.name.trim()) throw new Error("Item name is required");
+      if (!form.category.trim()) throw new Error("Choose a category. Medicines go under Pharmaceutical.");
       const quantity = Number(form.quantity);
       const threshold = Number(form.reorder_threshold);
       const price = Number(form.price);
@@ -204,7 +206,15 @@ function Inventory() {
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2">{field("name", "Item name")}</div>
             {field("sku", "SKU")}
-            {field("category", "Category")}
+            <div>
+              <Label htmlFor="inv-category">Category</Label>
+              <select id="inv-category" className="mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+                <option value="">Select category…</option>
+                {STOCK_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                {form.category && !STOCK_CATEGORIES.includes(form.category) && <option value={form.category}>{form.category}</option>}
+              </select>
+              <p className="mt-1 text-xs text-muted-foreground">Medicines must be Pharmaceutical to appear in Pharmacy.</p>
+            </div>
             {field("supplier", "Supplier")}
             {field("price", "Unit price (KES)", "number")}
             {field("quantity", "Quantity in stock", "number")}

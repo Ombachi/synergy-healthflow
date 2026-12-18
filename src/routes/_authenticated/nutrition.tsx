@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useSessionTab } from "@/hooks/use-session-tab";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -37,7 +38,7 @@ function NutritionStation() {
   const { user } = useAuth();
   const qc = useQueryClient();
   const [selectedKey, setSelectedKey] = useState<string | null>(null); // "athlete:<id>" or "patient:<id>"
-  const [tab, setTab] = useState("assessment");
+  const [tab, setTab] = useSessionTab("nutrition", "assessment");
 
   const athletes = useQuery({
     queryKey: ["nut-athletes"],
