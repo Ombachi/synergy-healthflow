@@ -1,5 +1,5 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
+import { lookupSignInHome } from "@/lib/sign-in-lookup";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
@@ -27,25 +28,34 @@ export const Route = createFileRoute("/auth")({
 const MIN_PASSWORD_LENGTH = 12;
 
 function AuthPage() {
-  const navigate = useNavigate();
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [busy, setBusy] = useState(false);
 
+  // Works out the person's own workstation first, then opens it directly: no stop on a page they do not use.
+  const goHome = useCallback(async (userId: string) => {
+    const home = await lookupSignInHome(userId);
+    router.history.replace(home);
+  }, [router]);
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate({ to: "/dashboard" });
+      if (data.session) void goHome(data.session.user.id);
     });
-  }, [navigate]);
+  }, [goHome]);
 
   async function handleSignIn(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    setBusy(false);
-    if (error) return toast.error(error.message);
-    navigate({ to: "/dashboard" });
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      setBusy(false);
+      return toast.error(error.message);
+    }
+    // The button stays on "Signing in..." until the destination is known.
+    await goHome(data.user.id);
   }
 
   async function handleSignUp(e: React.FormEvent) {
@@ -54,7 +64,7 @@ function AuthPage() {
       return toast.error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
     }
     setBusy(true);
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
 
       email,
       password,
@@ -63,10 +73,14 @@ function AuthPage() {
         data: { full_name: fullName },
       },
     });
-    setBusy(false);
-    if (error) return toast.error(error.message);
+    if (error) {
+      setBusy(false);
+      return toast.error(error.message);
+    }
     toast.success("Account created. Check your email if confirmation is required.");
-    navigate({ to: "/dashboard" });
+    // Without a session the email still has to be confirmed, so the person stays here to sign in afterwards.
+    if (data.session) await goHome(data.session.user.id);
+    else setBusy(false);
   }
 
   async function handleGoogle() {
@@ -75,7 +89,8 @@ function AuthPage() {
     });
     if (result.error) return toast.error(result.error.message ?? "Google sign-in failed");
     if (result.redirected) return;
-    navigate({ to: "/dashboard" });
+    const { data } = await supabase.auth.getUser();
+    if (data.user) await goHome(data.user.id);
   }
 
   return (

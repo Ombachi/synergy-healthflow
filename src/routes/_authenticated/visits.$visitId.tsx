@@ -28,6 +28,8 @@ import { DrugPickerInline } from "@/components/drug-picker";
 import { SystemsExamination } from "@/components/systems-examination";
 import { WardRoundsTimeline } from "@/components/ward-rounds-timeline";
 import { InpatientDischargeSuite } from "@/components/inpatient-discharge-suite";
+import { InpatientDischargeCompleted } from "@/components/inpatient-discharge-completed";
+import { dischargeView } from "@/lib/visit-sections";
 import type { ActiveAdmission } from "@/components/admission-picker";
 import { NOT_CANCELLED_FILTER, canRemoveOrder, cancelPendingOrder, type CancellableOrderTable } from "@/lib/order-cancel";
 
@@ -463,6 +465,8 @@ function VisitDetail() {
 
   const encList = encounters.data ?? [];
   const admissionActive = activeAdmission.data && !activeAdmission.data.discharged_at;
+  // Undecided until the admission lookup answers, so a discharged inpatient never sees the outpatient form first.
+  const dischargeMode = activeAdmission.isPending ? null : dischargeView(activeAdmission.data);
 
   return (
     <div className="space-y-4">
@@ -777,6 +781,7 @@ function VisitDetail() {
                     patientId={v.patient_id}
                     patientName={p?.full_name ?? ""}
                     mrn={p?.medical_record_number ?? null}
+                    currentVisitId={visitId}
                   />
                 </div>
               </div>
@@ -840,7 +845,9 @@ function VisitDetail() {
               recordedDiagnoses={diagnoses.data ?? []}
               onDischarged={() => { void qc.invalidateQueries({ queryKey: ["visit-admission", visitId] }); void qc.invalidateQueries({ queryKey: ["visit", visitId] }); }}
             />
-          )}{canClose && !admissionActive && (
+          )}{canClose && dischargeMode === "inpatient-completed" && activeAdmission.data && (
+            <InpatientDischargeCompleted admission={activeAdmission.data} />
+          )}{canClose && dischargeMode === "outpatient" && (
             <div className="rounded-lg border bg-card p-5">
               <h2 className="flex items-center gap-2 font-medium"><CheckCircle2 className="h-4 w-4 text-primary" /> Discharge & complete</h2>
               <div className="mt-3 space-y-3">

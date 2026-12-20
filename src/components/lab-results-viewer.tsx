@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { exportLabReportPDF } from "@/lib/lab-report-pdf";
 import { isCriticalLabFlag } from "@/lib/lab-panic";
+import { splitByVisit } from "@/lib/visit-sections";
 
 function PanicBadge() {
   return (
@@ -28,10 +29,12 @@ export interface LabResultsViewerProps {
   mrn: string | null;
   age?: string | null;
   gender?: string | null;
+  /** When set, the list is split into this visit's investigations and the patient's earlier ones. */
+  currentVisitId?: string | null;
 }
 
 /** Master-detail lab results viewer used in patient portal and doctor visit view. */
-export function LabResultsViewer({ patientId, patientName, mrn, age, gender }: LabResultsViewerProps) {
+export function LabResultsViewer({ patientId, patientName, mrn, age, gender, currentVisitId }: LabResultsViewerProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const orders = useQuery({
@@ -86,8 +89,19 @@ export function LabResultsViewer({ patientId, patientName, mrn, age, gender }: L
   const testOf = (id: string) => tests.data?.find((t) => t.id === id);
   const testName = (id: string) => testOf(id)?.name ?? "Test";
 
-  const selected = (orders.data ?? []).find((o) => o.id === selectedId)
-    ?? (orders.data ?? [])[0] ?? null;
+  const allOrders = orders.data ?? [];
+  const byVisit = currentVisitId ? splitByVisit(allOrders, currentVisitId) : null;
+  const sections: { title: string | null; empty: string; orders: LabOrder[] }[] = byVisit
+    ? [
+        { title: "Current Visit Investigations", empty: "Nothing ordered in this visit yet.", orders: byVisit.current },
+        { title: "Past Lab History", empty: "No earlier investigations for this patient.", orders: byVisit.past },
+      ]
+    : [{ title: null, empty: "", orders: allOrders }];
+
+  // Opens on this visit's newest investigation when there is one, otherwise the patient's newest.
+  const selected = allOrders.find((o) => o.id === selectedId)
+    ?? byVisit?.current[0] ?? allOrders[0] ?? null;
+  const selectedIsPast = Boolean(byVisit && selected && selected.visit_id !== currentVisitId);
 
   const selValues = useMemo(
     () => (values.data ?? []).filter((v) => v.order_id === selected?.id),
@@ -159,7 +173,17 @@ export function LabResultsViewer({ patientId, patientName, mrn, age, gender }: L
           <FlaskConical className="h-3.5 w-3.5" /> Investigations ({orders.data?.length ?? 0})
         </div>
         <div className="max-h-[65vh] overflow-auto">
-          {orders.data?.map((o) => {
+          {sections.map((section) => (
+            <div key={section.title ?? "all"}>
+              {section.title && (
+                <div className="sticky top-0 z-10 border-b bg-muted px-3 py-1.5 text-xs font-semibold">
+                  {section.title} ({section.orders.length})
+                </div>
+              )}
+              {section.title && section.orders.length === 0 && (
+                <p className="border-b px-3 py-2 text-xs text-muted-foreground">{section.empty}</p>
+              )}
+              {section.orders.map((o) => {
             const active = o.id === selected?.id;
             const hasResults = (values.data ?? []).some((v) => v.order_id === o.id) || (results.data ?? []).some((r) => r.order_id === o.id);
             const crit = (values.data ?? []).some((v) => v.order_id === o.id && isCriticalLabFlag(v.abnormal_flag))
@@ -183,6 +207,8 @@ export function LabResultsViewer({ patientId, patientName, mrn, age, gender }: L
               </Button>
             );
           })}
+            </div>
+          ))}
         </div>
       </div>
 
@@ -197,6 +223,7 @@ export function LabResultsViewer({ patientId, patientName, mrn, age, gender }: L
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="text-base font-semibold">{testName(selected.test_id)}</div>
+                {selectedIsPast && <span className="inline-flex rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">Past lab history — not from this visit</span>}
                 {isCritical && <PanicBadge />}
                 <div className="text-xs text-muted-foreground">
                   Ordered {new Date(selected.created_at).toLocaleString("en-GB")}
