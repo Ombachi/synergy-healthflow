@@ -83,3 +83,9 @@
 - [ ] Lab "Edit test & price" dialog: built; not yet tried signed in.
 - [ ] HR links open the right view (team attendance, upload documents, new announcement): built; not yet tried signed in.
 - [ ] Apply docs/staged-migrations/ward-round-billing-fix.sql on the external database (replaces the earlier ward-round trigger, which calls the bill function with the wrong arguments).
+
+# Chat previews, unread badge and sign-in cleanup
+- [ ] Constrain attachment previews and preserve a visible close button.
+- [ ] Show unread incoming messages and persist conversation read markers.
+- [ ] Remove public sign-up from the auth page.
+- [ ] Run targeted checks; signed-in checks blocked by the locked database and user instruction not to sign in.
