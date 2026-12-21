@@ -30,10 +30,13 @@ function AuthPage() {
   const [busy, setBusy] = useState(false);
 
   // Works out the person's own workstation first, then opens it directly: no stop on a page they do not use.
-  const goHome = useCallback(async (userId: string) => {
-    const home = await lookupSignInHome(userId);
-    router.history.replace(home);
-  }, [router]);
+  const goHome = useCallback(
+    async (userId: string) => {
+      const home = await lookupSignInHome(userId);
+      router.history.replace(home);
+    },
+    [router],
+  );
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -52,33 +55,36 @@ function AuthPage() {
     // The button stays on "Signing in..." until the destination is known.
     await goHome(data.user.id);
   }
-  }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-md rounded-lg border bg-card p-6 shadow-sm">
         <h1 className="text-2xl font-semibold">Welcome to Litu Vault</h1>
 
-
         <div className="mt-6">
-            <form onSubmit={handleSignIn} className="space-y-3">
-              <div>
-                <Label htmlFor="si-email">Email</Label>
-                <Input id="si-email" type="email" required value={email}
-                  onChange={(e) => setEmail(e.target.value)} />
-              </div>
-              <div>
-                <Label htmlFor="si-pw">Password</Label>
-                <Input id="si-pw" type="password" required value={password}
-                  onChange={(e) => setPassword(e.target.value)} />
-              </div>
-              <Button type="submit" className="w-full" disabled={busy}>
-                {busy ? "Signing in..." : "Sign in"}
-              </Button>
-            </form>
+          <form onSubmit={handleSignIn} className="space-y-3">
+            <div>
+              <Label htmlFor="si-email">Email</Label>
+              <Input id="si-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            </div>
+            <div>
+              <Label htmlFor="si-pw">Password</Label>
+              <Input
+                id="si-pw"
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+            <Button type="submit" className="w-full" disabled={busy}>
+              {busy ? "Signing in..." : "Sign in"}
+            </Button>
+          </form>
         </div>
-        <p className="mt-3 text-sm text-muted-foreground">Staff accounts are provided by your hospital administrator.</p>
-
+        <p className="mt-3 text-sm text-muted-foreground">
+          Staff accounts are provided by your hospital administrator.
+        </p>
       </div>
     </div>
   );
