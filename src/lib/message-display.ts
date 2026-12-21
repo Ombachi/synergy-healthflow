@@ -16,3 +16,14 @@ export function isImageAttachment(a: { mime_type: string | null; file_name: stri
 export function isPdfAttachment(a: { mime_type: string | null; file_name: string | null }): boolean {
   return String(a.mime_type ?? "").toLowerCase() === "application/pdf" || /\.pdf$/i.test(String(a.file_name ?? ""));
 }
+
+/** People offered when starting a conversation: one row each, never yourself and never a platform administrator. */
+export function pickableContacts<T extends { id: string; role: string }>(directory: T[], meId: string | null | undefined): T[] {
+  const platform = new Set(directory.filter((d) => d.role === "superadmin").map((d) => d.id));
+  const seen = new Set<string>();
+  return directory.filter((d) => {
+    if (d.id === meId || platform.has(d.id) || seen.has(d.id)) return false;
+    seen.add(d.id);
+    return true;
+  });
+}

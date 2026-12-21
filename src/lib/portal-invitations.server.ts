@@ -59,10 +59,9 @@ export type DeliveryResult = {
 /**
  * Sends the activation link.
  *
- * Email goes through the project's transactional email route, which only
- * exists once a verified sender domain is configured. Until then this
- * degrades gracefully: the caller still gets the link back so staff can hand
- * it over in person, and the failure is written to the audit trail.
+ * Email goes out through Resend. When a send fails the caller still gets the
+ * link back so staff can hand it over in person, and the failure is written
+ * to the audit trail.
  */
 export async function deliverActivationLink(opts: {
   origin: string;
@@ -77,28 +76,12 @@ export async function deliverActivationLink(opts: {
 
   if (channel === "email") {
     if (!opts.email) return { delivered: false, channel: "manual", reason: "no_email_on_file" };
-    try {
-      const res = await fetch(`${opts.origin.replace(/\/$/, "")}/lovable/email/transactional/send`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          templateName: "portal-activation",
-          recipientEmail: opts.email,
-          idempotencyKey: `portal-activation-${hashToken(opts.link).slice(0, 24)}`,
-          templateData: { name: opts.patientName, activationUrl: opts.link },
-        }),
-      });
-      if (!res.ok) {
-        return { delivered: false, channel: "manual", reason: `email_unavailable_${res.status}` };
-      }
-      return { delivered: true, channel: "email" };
-    } catch (e) {
-      return {
-        delivered: false,
-        channel: "manual",
-        reason: `email_error_${e instanceof Error ? e.message : "unknown"}`.slice(0, 120),
-      };
-    }
+    const { sendEmail } = await import("@/lib/email.server");
+    const { portalActivationEmail } = await import("@/lib/email-templates");
+    const result = await sendEmail(opts.email, portalActivationEmail({ name: opts.patientName, activationUrl: opts.link, validHours: INVITE_TTL_HOURS }));
+    return result.sent
+      ? { delivered: true, channel: "email" }
+      : { delivered: false, channel: "manual", reason: result.reason ?? "email_failed" };
   }
 
   // SMS fallback — no SMS gateway is connected yet, so the link is returned for

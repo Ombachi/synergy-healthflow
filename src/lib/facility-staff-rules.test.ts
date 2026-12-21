@@ -42,3 +42,19 @@ describe("branch departmental assignments", () => {
     for (const part of ["Jane Wanjiru", "Litu Diagnostics", "https://app.example/auth", "jane@example.com", "Temp12345678", "lab tech"]) assert.ok(text.includes(part));
   });
 });
+
+describe("first sign-in password", () => {
+  it("asks only logins still on their temporary password", async () => {
+    const { mustChangePassword } = await import("./facility-staff-rules");
+    assert.equal(mustChangePassword({ must_change_password: true }), true);
+    assert.equal(mustChangePassword({ must_change_password: false }), false);
+    assert.equal(mustChangePassword({ full_name: "Jane" }), false);
+    assert.equal(mustChangePassword(null), false);
+  });
+  it("refuses a short or mismatched new password", async () => {
+    const { newPasswordProblem } = await import("./facility-staff-rules");
+    assert.notEqual(newPasswordProblem("short", "short"), null);
+    assert.notEqual(newPasswordProblem("LongEnough12345", "LongEnough12346"), null);
+    assert.equal(newPasswordProblem("LongEnough12345", "LongEnough12345"), null);
+  });
+});

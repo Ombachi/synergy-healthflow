@@ -14,3 +14,14 @@ describe("message bubbles", () => {
     assert.equal(isImageAttachment({ mime_type: "application/pdf", file_name: "report.pdf" }), false);
   });
 });
+
+describe("new conversation contacts", () => {
+  test("platform administrators and yourself are never offered, and nobody is listed twice", async () => {
+    const { pickableContacts } = await import("./message-display");
+    const directory = [
+      { id: "me", role: "doctor" }, { id: "nurse", role: "nurse" }, { id: "nurse", role: "dept_manager" },
+      { id: "boss", role: "superadmin" }, { id: "both", role: "doctor" }, { id: "both", role: "superadmin" },
+    ];
+    assert.deepEqual(pickableContacts(directory, "me").map((d) => d.id), ["nurse"]);
+  });
+});

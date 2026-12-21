@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { provisionFacilityAccount } from "./staff-provisioning.server";
+import { emailStaffWelcome } from "./staff-welcome-email.server";
 
 const branchSchema = z.object({
   id: z.string().uuid().optional(), name: z.string().trim().min(2).max(150),
@@ -77,5 +78,9 @@ export const designateFacilityAdmin = createServerFn({ method: "POST" })
       email: data.email, fullName: data.fullName, password: data.password || undefined,
       facilityId: data.facilityId, role: "facility_admin", allowExisting: true,
     });
-    return { created: result.created };
+    // Only a login created just now has a temporary password to send; an existing account keeps its own.
+    const emailed = result.created && data.password
+      ? await emailStaffWelcome({ facilityId: data.facilityId, email: data.email, fullName: data.fullName, password: data.password, role: "facility_admin" })
+      : false;
+    return { created: result.created, emailed };
   });

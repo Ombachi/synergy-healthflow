@@ -76,3 +76,8 @@ export function newPasswordProblem(password: string, confirm: string): string | 
   if (password !== confirm) return "The two passwords do not match.";
   return null;
 }
+
+/** True while a login still carries the temporary password it was created with. */
+export function mustChangePassword(metadata: Record<string, unknown> | null | undefined): boolean {
+  return metadata?.[MUST_CHANGE_PASSWORD_KEY] === true;
+}

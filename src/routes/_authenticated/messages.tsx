@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
-import { formatRoleLabel, isImageAttachment, isPdfAttachment } from "@/lib/message-display";
+import { formatRoleLabel, isImageAttachment, isPdfAttachment, pickableContacts } from "@/lib/message-display";
 import { groupThreadsByContact, type ParticipantRow } from "@/lib/message-threads";
 
 export const Route = createFileRoute("/_authenticated/messages")({
@@ -205,7 +205,7 @@ function Messages() {
                 <div>
                   <Label>Send to</Label>
                   <div className="mt-1 max-h-56 space-y-1 overflow-auto rounded border p-2">
-                    {directory.data?.filter((d) => d.id !== meId).map((d) => (
+                    {pickableContacts(directory.data ?? [], meId).map((d) => (
                       <label key={d.id} className="flex items-center gap-2 rounded px-1 py-1 text-sm hover:bg-accent">
                         <input type="checkbox" checked={pickedIds.includes(d.id)}
                           onChange={(e) => setPickedIds((prev) => e.target.checked ? [...prev, d.id] : prev.filter((x) => x !== d.id))} />

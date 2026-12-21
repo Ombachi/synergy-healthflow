@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { DEPARTMENT_ROLES, canRemoveFromBranch, isStaffAccount, newStaffSchema } from "./facility-staff-rules";
 import { accountRolesFor, provisionFacilityAccount, removeBranchMembership } from "./staff-provisioning.server";
+import { emailStaffWelcome } from "./staff-welcome-email.server";
 
 export const listFacilityStaff = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -77,5 +78,7 @@ export const createFacilityStaff = createServerFn({ method: "POST" })
     if (own.error || own.data?.role !== "facility_admin") throw new Error("Facility administrator access required for this branch.");
     // Existing accounts are never attached here: that would let one branch claim another branch's staff.
     await provisionFacilityAccount({ email: data.email, fullName: data.fullName, password: data.password, facilityId: data.facilityId, role: data.role, allowExisting: false });
-    return { ok: true };
+    // The account exists either way; a failed email only means the details are handed over by the administrator.
+    const emailed = await emailStaffWelcome({ facilityId: data.facilityId, email: data.email, fullName: data.fullName, password: data.password, role: data.role });
+    return { ok: true, emailed };
   });

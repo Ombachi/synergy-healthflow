@@ -2,13 +2,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Building2, Plus, Pencil, Users, RefreshCw } from "lucide-react";
+import { Building2, CheckCircle2, KeyRound, Plus, Pencil, Users, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { LoginDetailsCard, type LoginDetails } from "@/components/login-details-card";
+import { temporaryPasswordFrom } from "@/lib/facility-staff-rules";
 import { RoleGate } from "@/components/role-gate";
 import { useFacility } from "@/components/facility-context";
 import { MODULES, TIER_LABELS, modulesForTier, type Facility, type Tier } from "@/lib/facilities";
@@ -27,6 +29,9 @@ export const Route = createFileRoute("/_authenticated/admin/facilities")({
   component: () => <RoleGate path="/admin/facilities"><FacilitiesPage /></RoleGate>,
 });
 
+const newTemporaryPassword = () => temporaryPasswordFrom(crypto.getRandomValues(new Uint8Array(14)));
+const validAdmin = (a: { email: string; fullName: string; password: string }) => /^\S+@\S+\.\S+$/.test(a.email.trim()) && a.fullName.trim().length >= 2 && (a.password === "" || a.password.length >= 12);
+
 const emptyForm = () => ({ id: undefined as string | undefined, name: "", code: "", facility_type: "clinic" as Facility["facility_type"], tier: "starter" as Tier, address: "", phone: "", email: "", is_active: true, tax_pin: "", mfl_number: "", admin_email: "", admin_name: "", admin_password: "", currency: "KES", website: "", tagline: "", modules: modulesForTier("starter") });
 
 function FacilitiesPage() {
@@ -36,6 +41,8 @@ function FacilitiesPage() {
   const assign = useServerFn(assignFacilityStaff);
   const designate = useServerFn(designateFacilityAdmin);
   const [adminForm, setAdminForm] = useState({ email: "", fullName: "", password: "" });
+  // Sign-in details of an administrator login created just now; kept in memory until the window is closed.
+  const [login, setLogin] = useState<LoginDetails | null>(null);
   const loadUsers = useServerFn(listAllUsers);
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(0);
@@ -56,20 +63,24 @@ function FacilitiesPage() {
       address: form.address, phone: form.phone, email: form.email, is_active: form.is_active,
       settings: { tax_pin: form.tax_pin, mfl_number: form.mfl_number.trim(), currency: form.currency, website: form.website, tagline: form.tagline, modules: form.modules },
     } });
-    if (form.id || !form.admin_email.trim()) return { adminError: null };
+    const none: { adminError: string | null; login: LoginDetails | null } = { adminError: null, login: null };
+    if (form.id || !form.admin_email.trim()) return none;
     try {
-      await designate({ data: { facilityId: saved.id, email: form.admin_email, fullName: form.admin_name, password: form.admin_password } });
-      return { adminError: null };
-    } catch (e) { return { adminError: e instanceof Error ? e.message : "Administrator not assigned." }; }
+      const made = await designate({ data: { facilityId: saved.id, email: form.admin_email, fullName: form.admin_name, password: form.admin_password } });
+      return { ...none, login: made.created ? { fullName: form.admin_name.trim(), email: form.admin_email.trim().toLowerCase(), password: form.admin_password, role: "facility_admin", facilityName: form.name.trim(), emailed: made.emailed } : null };
+    } catch (e) { return { ...none, adminError: e instanceof Error ? e.message : "Administrator not assigned." }; }
   }, onSuccess: (r) => {
-    setOpen(false); refresh();
+    setOpen(false); refresh(); setLogin(r.login);
     if (r.adminError) toast.warning(`Facility saved, but its administrator was not assigned: ${r.adminError} Open Staff on the facility to try again.`, { duration: 12000 });
     else toast.success(form.id || !form.admin_email.trim() ? "Facility saved" : "Facility saved and administrator assigned");
   }, onError: (e: Error) => toast.error(e.message) });
-  const adminMutation = useMutation({ mutationFn: () => {
+  const adminMutation = useMutation({ mutationFn: async () => {
     if (!staffBranch) throw new Error("Select a facility");
-    return designate({ data: { facilityId: staffBranch.id, ...adminForm } });
+    const sent = { ...adminForm };
+    const made = await designate({ data: { facilityId: staffBranch.id, ...sent } });
+    return { created: made.created, login: made.created ? { fullName: sent.fullName.trim(), email: sent.email.trim().toLowerCase(), password: sent.password, role: "facility_admin", facilityName: staffBranch.name, emailed: made.emailed } satisfies LoginDetails : null };
   }, onSuccess: (r) => {
+    setLogin(r.login);
     void qc.invalidateQueries({ queryKey: ["facility-admin-members"] }); void qc.invalidateQueries({ queryKey: ["facility-admin-users"] }); refresh();
     setAdminForm({ email: "", fullName: "", password: "" });
     toast.success(r.created ? "Administrator account created and assigned" : "Existing account assigned as facility administrator");
@@ -83,7 +94,7 @@ function FacilitiesPage() {
     setStep(0); setOpen(true);
   }
   const lastStep = form.id ? 2 : 3;
-  const adminStepValid = !!form.id || !form.admin_email.trim() || (/^\S+@\S+\.\S+$/.test(form.admin_email.trim()) && form.admin_name.trim().length >= 2 && (form.admin_password === "" || form.admin_password.length >= 12));
+  const adminStepValid = !!form.id || !form.admin_email.trim() || validAdmin({ email: form.admin_email, fullName: form.admin_name, password: form.admin_password });
   const staff = users.data?.filter((u) => u.roles.some((r) => r !== "patient" && r !== "athlete")) ?? [];
   const roles = staff.find((u) => u.id === staffId)?.roles.filter((r) => r !== "patient" && r !== "athlete") ?? [];
   return <div className="space-y-6">
@@ -96,10 +107,22 @@ function FacilitiesPage() {
       {step === 3 && <div className="grid gap-4"><p className="text-sm text-muted-foreground">Name the person who will run this branch. They get the Facility Administrator role for this facility only. Leave the email empty to assign one later.</p>
         <div><Label htmlFor="branch-admin-email">Administrator email</Label><Input id="branch-admin-email" type="email" maxLength={255} autoComplete="off" value={form.admin_email} onChange={(e) => setForm({ ...form, admin_email: e.target.value })} /></div>
         <div><Label htmlFor="branch-admin-name">Administrator full name</Label><Input id="branch-admin-name" maxLength={120} value={form.admin_name} onChange={(e) => setForm({ ...form, admin_name: e.target.value })} /></div>
-        <div><Label htmlFor="branch-admin-password">Temporary password</Label><Input id="branch-admin-password" className="font-mono" maxLength={72} autoComplete="new-password" value={form.admin_password} onChange={(e) => setForm({ ...form, admin_password: e.target.value })} /><p className="mt-1 text-xs text-muted-foreground">Needed only when this email has no account yet (at least 12 characters). An existing account keeps its own password.</p></div>
+        <div><Label htmlFor="branch-admin-password">Temporary password</Label><div className="mt-1 flex gap-2"><Input id="branch-admin-password" className="font-mono" maxLength={72} autoComplete="new-password" value={form.admin_password} onChange={(e) => setForm({ ...form, admin_password: e.target.value })} /><Button type="button" variant="outline" onClick={() => setForm({ ...form, admin_password: newTemporaryPassword() })}><KeyRound /> Generate</Button></div><p className="mt-1 text-xs text-muted-foreground">Needed only when this email has no account yet (at least 12 characters). An existing account keeps its own password.</p></div>
       </div>}
       <DialogFooter><Button variant="outline" onClick={() => step ? setStep(step - 1) : setOpen(false)}>{step ? "Back" : "Cancel"}</Button>{step < lastStep ? <Button disabled={form.name.trim().length < 2 || !/^[A-Z0-9-]{2,20}$/.test(form.code)} onClick={() => setStep(step + 1)}>Next</Button> : <Button disabled={persist.isPending || !adminStepValid} onClick={() => persist.mutate()}>{persist.isPending ? "Saving…" : "Save facility"}</Button>}</DialogFooter>
     </DialogContent></Dialog>
-    <Dialog open={!!staffBranch} onOpenChange={(o) => !o && setStaffBranch(null)}><DialogContent><DialogHeader><DialogTitle>Staff · {staffBranch?.name}</DialogTitle></DialogHeader>{users.isLoading || members.isLoading ? <p>Loading staff…</p> : users.error || members.error ? <p role="alert" className="text-destructive">Unable to load staff.</p> : <div className="space-y-4">{members.data?.map((m) => <div key={m.user_id} className="flex items-center justify-between gap-2 border-b pb-2"><div className="min-w-0"><p className="truncate">{staff.find((u) => u.id === m.user_id)?.profile?.full_name ?? staff.find((u) => u.id === m.user_id)?.email ?? "Staff member"}</p><p className="text-xs text-muted-foreground">{m.role ?? "Existing roles"}</p></div><Button variant="ghost" size="sm" disabled={staffMutation.isPending} onClick={() => staffMutation.mutate({ userId: m.user_id, role: m.role ?? "", remove: true })}>Remove</Button></div>)}<Label>Staff member<select className="mt-1 w-full rounded-md border bg-background p-2" value={staffId} onChange={(e) => { setStaffId(e.target.value); setStaffRole(""); }}><option value="">Select staff</option>{staff.map((u) => <option key={u.id} value={u.id}>{u.profile?.full_name ?? u.email}</option>)}</select></Label><Label>Facility role<select className="mt-1 w-full rounded-md border bg-background p-2" value={staffRole} onChange={(e) => setStaffRole(e.target.value)}><option value="">Select role</option>{roles.map((r) => <option key={r}>{r}</option>)}</select></Label><Button disabled={!staffId || !staffRole || staffMutation.isPending} onClick={() => staffMutation.mutate({ userId: staffId, role: staffRole })}>Assign staff</Button></div>}</DialogContent></Dialog>
+    <Dialog open={!!staffBranch} onOpenChange={(o) => !o && setStaffBranch(null)}><DialogContent className="max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle>Staff · {staffBranch?.name}</DialogTitle></DialogHeader>{users.isLoading || members.isLoading ? <p>Loading staff…</p> : users.error || members.error ? <p role="alert" className="text-destructive">Unable to load staff.</p> : <div className="space-y-4">{members.data?.map((m) => <div key={m.user_id} className="flex items-center justify-between gap-2 border-b pb-2"><div className="min-w-0"><p className="truncate">{staff.find((u) => u.id === m.user_id)?.profile?.full_name ?? staff.find((u) => u.id === m.user_id)?.email ?? "Staff member"}</p><p className="text-xs text-muted-foreground">{m.role ?? "Existing roles"}</p></div><Button variant="ghost" size="sm" disabled={staffMutation.isPending} onClick={() => staffMutation.mutate({ userId: m.user_id, role: m.role ?? "", remove: true })}>Remove</Button></div>)}<Label>Staff member<select className="mt-1 w-full rounded-md border bg-background p-2" value={staffId} onChange={(e) => { setStaffId(e.target.value); setStaffRole(""); }}><option value="">Select staff</option>{staff.map((u) => <option key={u.id} value={u.id}>{u.profile?.full_name ?? u.email}</option>)}</select></Label><Label>Facility role<select className="mt-1 w-full rounded-md border bg-background p-2" value={staffRole} onChange={(e) => setStaffRole(e.target.value)}><option value="">Select role</option>{roles.map((r) => <option key={r}>{r}</option>)}</select></Label><Button disabled={!staffId || !staffRole || staffMutation.isPending} onClick={() => staffMutation.mutate({ userId: staffId, role: staffRole })}>Assign staff</Button>
+      <form className="grid gap-3 border-t pt-4" onSubmit={(e) => { e.preventDefault(); adminMutation.mutate(); }}>
+        <div><h3 className="font-medium">Add a facility administrator</h3><p className="text-xs text-muted-foreground">Creates the login when this email has no account yet, then shows the sign-in details to share.</p></div>
+        <div><Label htmlFor="staff-admin-email">Administrator email</Label><Input id="staff-admin-email" type="email" required maxLength={255} autoComplete="off" value={adminForm.email} onChange={(e) => setAdminForm({ ...adminForm, email: e.target.value })} /></div>
+        <div><Label htmlFor="staff-admin-name">Administrator full name</Label><Input id="staff-admin-name" required maxLength={120} value={adminForm.fullName} onChange={(e) => setAdminForm({ ...adminForm, fullName: e.target.value })} /></div>
+        <div><Label htmlFor="staff-admin-password">Temporary password</Label><div className="mt-1 flex gap-2"><Input id="staff-admin-password" className="font-mono" maxLength={72} autoComplete="new-password" value={adminForm.password} onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })} /><Button type="button" variant="outline" onClick={() => setAdminForm({ ...adminForm, password: newTemporaryPassword() })}><KeyRound /> Generate</Button></div><p className="mt-1 text-xs text-muted-foreground">Needed only for a new account (at least 12 characters). An existing account keeps its own password.</p></div>
+        <Button type="submit" variant="outline" disabled={adminMutation.isPending || !validAdmin(adminForm)}>{adminMutation.isPending ? "Adding…" : "Add administrator"}</Button>
+      </form></div>}</DialogContent></Dialog>
+    <Dialog open={!!login} onOpenChange={(o) => !o && setLogin(null)}><DialogContent className="max-h-[85vh] overflow-y-auto">{login && <>
+      <DialogHeader><DialogTitle className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-primary" /> Administrator login created</DialogTitle><DialogDescription>Keep these details for {login.fullName}. The password is not shown again after you close this window.</DialogDescription></DialogHeader>
+      <LoginDetailsCard details={login} />
+      <DialogFooter><Button type="button" variant="outline" onClick={() => setLogin(null)}>Done</Button></DialogFooter>
+    </>}</DialogContent></Dialog>
   </div>;
 }

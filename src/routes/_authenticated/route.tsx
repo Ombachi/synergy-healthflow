@@ -27,6 +27,7 @@ import { useFacility } from "@/components/facility-context";
 import { isModuleEnabled } from "@/lib/facilities";
 
 import { isItemVisibleForRoles } from "@/lib/navigation-visibility";
+import { FirstLoginPasswordDialog } from "@/components/first-login-password-dialog";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -316,6 +317,7 @@ function AuthedLayout() {
 
   return (
     <SidebarProvider>
+      <FirstLoginPasswordDialog user={user} onSignOut={() => void signOut()} />
       <div className="flex min-h-screen w-full">
         <Sidebar collapsible="icon">
           <SidebarHeader>
