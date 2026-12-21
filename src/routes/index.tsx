@@ -15,8 +15,7 @@ export const Route = createFileRoute("/")({
       { property: "og:title", content: "Litu Vault — Health Records, Vault-Grade" },
       {
         property: "og:description",
-        content:
-          "Encrypted, audited, and role-gated health records for clinicians, athletes, and administrators.",
+        content: "Encrypted, audited, and role-gated health records for clinicians, athletes, and administrators.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -37,9 +36,6 @@ function Landing() {
           <div className="flex gap-2">
             <Button asChild variant="ghost" className="text-slate-100 hover:bg-white/10 hover:text-white">
               <Link to="/auth">Sign in</Link>
-            </Button>
-            <Button asChild className="bg-white text-slate-900 hover:bg-slate-100">
-              <Link to="/auth">Create account</Link>
             </Button>
           </div>
         </div>
@@ -62,19 +58,9 @@ function Landing() {
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
             </Button>
-            <Button
-              asChild
-              size="lg"
-              variant="outline"
-              className="border-white/30 bg-transparent text-slate-100 hover:bg-white/10 hover:text-white"
-            >
-              <Link to="/auth">Create an account</Link>
-            </Button>
           </div>
         </div>
       </main>
     </div>
   );
 }
-
-
