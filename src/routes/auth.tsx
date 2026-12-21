@@ -52,15 +52,6 @@ function AuthPage() {
     // The button stays on "Signing in..." until the destination is known.
     await goHome(data.user.id);
   }
-
-  async function handleGoogle() {
-    const result = await lovable.auth.signInWithOAuth("google", {
-      redirect_uri: window.location.origin,
-    });
-    if (result.error) return toast.error(result.error.message ?? "Google sign-in failed");
-    if (result.redirected) return;
-    const { data } = await supabase.auth.getUser();
-    if (data.user) await goHome(data.user.id);
   }
 
   return (
@@ -88,14 +79,6 @@ function AuthPage() {
         </div>
         <p className="mt-3 text-sm text-muted-foreground">Staff accounts are provided by your hospital administrator.</p>
 
-        <div className="my-4 flex items-center gap-2 text-xs text-muted-foreground">
-          <div className="h-px flex-1 bg-border" />
-          OR
-          <div className="h-px flex-1 bg-border" />
-        </div>
-        <Button variant="outline" className="w-full" onClick={handleGoogle}>
-          Continue with Google
-        </Button>
       </div>
     </div>
   );
