@@ -266,7 +266,6 @@ function ReferralsPage() {
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
           <Share2 className="h-6 w-6 text-primary" /> Referrals & consult requests
         </h1>
-        <p className="text-sm text-muted-foreground">Raise an internal consult or an external referral, track the reply, and print the referral letter.</p>
       </div>
 
       <Tabs defaultValue="new">

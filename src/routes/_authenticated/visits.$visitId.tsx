@@ -29,7 +29,7 @@ import { SystemsExamination } from "@/components/systems-examination";
 import { WardRoundsTimeline } from "@/components/ward-rounds-timeline";
 import { InpatientDischargeSuite } from "@/components/inpatient-discharge-suite";
 import { InpatientDischargeCompleted } from "@/components/inpatient-discharge-completed";
-import { dischargeView } from "@/lib/visit-sections";
+import { dischargeView, inpatientEncounterLabel, transitionedEncounterId } from "@/lib/visit-sections";
 import type { ActiveAdmission } from "@/components/admission-picker";
 import { NOT_CANCELLED_FILTER, canRemoveOrder, cancelPendingOrder, type CancellableOrderTable } from "@/lib/order-cancel";
 
@@ -170,6 +170,19 @@ function VisitDetail() {
       const ward = bedRow.ward_id ? await supabase.from("wards" as never).select("name").eq("id", bedRow.ward_id).maybeSingle() : { data: null };
       const wardName = (ward.data as unknown as { name: string | null } | null)?.name;
       return { ...adm, ...(bedRow.code ? { bed_code: bedRow.code } : {}), ...(wardName ? { ward_name: wardName } : {}) };
+    },
+  });
+
+  // An outpatient visit that ended in an admission: find the inpatient encounter it moved to.
+  const transition = useQuery({
+    queryKey: ["visit-transition", visitId],
+    enabled: !!visit.data && activeAdmission.isSuccess && !activeAdmission.data,
+    queryFn: async () => {
+      const fromNotes = transitionedEncounterId(visit.data?.notes);
+      if (fromNotes) return fromNotes;
+      const { data } = await supabase.from("visit_stages" as never).select("visit_id")
+        .eq("notes", `Admitted from outpatient visit ${visitId}`).limit(1).maybeSingle();
+      return (data as unknown as { visit_id: string } | null)?.visit_id ?? null;
     },
   });
 
@@ -466,7 +479,7 @@ function VisitDetail() {
   const encList = encounters.data ?? [];
   const admissionActive = activeAdmission.data && !activeAdmission.data.discharged_at;
   // Undecided until the admission lookup answers, so a discharged inpatient never sees the outpatient form first.
-  const dischargeMode = activeAdmission.isPending ? null : dischargeView(activeAdmission.data);
+  const dischargeMode = activeAdmission.isPending || (!activeAdmission.data && transition.isPending) ? null : dischargeView(activeAdmission.data, transition.data);
 
   return (
     <div className="space-y-4">
@@ -847,6 +860,16 @@ function VisitDetail() {
             />
           )}{canClose && dischargeMode === "inpatient-completed" && activeAdmission.data && (
             <InpatientDischargeCompleted admission={activeAdmission.data} />
+          )}{dischargeMode === "transitioned" && transition.data && (
+            <div className="rounded-lg border bg-card p-5">
+              <h2 className="flex items-center gap-2 font-medium"><BedDouble className="h-4 w-4 text-primary" /> Transitioned to inpatient</h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                This outpatient visit ended when {p?.full_name ?? "the patient"} was admitted. The discharge is written on inpatient encounter #{inpatientEncounterLabel(transition.data)}.
+              </p>
+              <Button asChild className="mt-3" variant="outline">
+                <Link to="/visits/$visitId" params={{ visitId: transition.data }} search={{ tab: "discharge" } as never}>Open inpatient encounter</Link>
+              </Button>
+            </div>
           )}{canClose && dischargeMode === "outpatient" && (
             <div className="rounded-lg border bg-card p-5">
               <h2 className="flex items-center gap-2 font-medium"><CheckCircle2 className="h-4 w-4 text-primary" /> Discharge & complete</h2>

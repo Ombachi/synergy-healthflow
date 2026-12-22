@@ -74,7 +74,6 @@ function CarePlansPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold flex items-center gap-2"><ClipboardList className="h-6 w-6" /> Care plans</h1>
-        <p className="text-sm text-muted-foreground">Nursing, nutrition, physiotherapy and discharge care plans with goals.</p>
       </div>
       <Card><CardContent className="p-4"><AdmissionPicker value={adm} onChange={setAdm} /></CardContent></Card>
 

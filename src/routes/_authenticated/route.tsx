@@ -28,6 +28,9 @@ import { isModuleEnabled } from "@/lib/facilities";
 
 import { isItemVisibleForRoles } from "@/lib/navigation-visibility";
 import { FirstLoginPasswordDialog } from "@/components/first-login-password-dialog";
+import { AccountMenu } from "@/components/account-menu";
+import { useUnreadMessages } from "@/hooks/use-unread-messages";
+import { activeNavUrl } from "@/lib/nav-active";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -202,10 +205,6 @@ const GROUPS: Group[] = [
   {
     key: "staff-self-service", label: "Staff self-service", icon: User,
     items: [
-      { title: "My staff profile", url: "/hr/me", icon: User },
-      { title: "My leave", url: "/hr/leave", icon: CalendarDays },
-      { title: "My payslips", url: "/hr/payslips", icon: Wallet },
-      { title: "My attendance", url: "/attendance", icon: Clock },
       { title: "SOPs & Policies", url: "/hr/documents", icon: FileText },
       { title: "My requests", url: "/requests", icon: Ticket },
       { title: "Announcements", url: "/announcements", icon: Bell },
@@ -259,16 +258,34 @@ const STANDALONE: Item[] = [
 ];
 
 
+// Personal HR pages live in the account menu at the foot of the sidebar, not in a menu group.
+const ACCOUNT_LINKS: Item[] = [
+  { title: "My profile", url: "/hr/me", icon: User },
+  { title: "My leave", url: "/hr/leave", icon: CalendarDays },
+  { title: "My payslips", url: "/hr/payslips", icon: Wallet },
+  { title: "My attendance", url: "/attendance", icon: Clock },
+];
+
 const STORAGE_KEY = "litu-vault:sidebar:open-groups";
 
 function AuthedLayout() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const searchStr = useRouterState({ select: (s) => s.location.searchStr });
+  const unread = useUnreadMessages();
   const { user, roles, loading: authLoading } = useAuth();
   const { activeFacility, enabledModules, loading: facilityLoading, error: facilityError, roles: facilityRoles } = useFacility();
   const accessRoles = facilityRoles;
   const work = useWorkCounts();
   const isAdmin = facilityRoles.some((r) => r === "admin" || r === "superadmin" || r === "facility_admin");
+  // The one menu link that matches the open page, query included ("/attendance?view=team" beats "/attendance").
+  const activeUrl = activeNavUrl(
+    [...STANDALONE, ...ACCOUNT_LINKS, ...GROUPS.flatMap((g) => g.items)].map((it) => resolveUrl(it, isAdmin)),
+    pathname, searchStr,
+  );
+  const accountLinks = ACCOUNT_LINKS
+    .filter((it) => canAccess(it.url, accessRoles, enabledModules))
+    .filter((it) => isItemVisibleForRoles(it.url, "staff-self-service", accessRoles));
 
 
   // Hydration-safe: initialize empty on server & first client render, then load from localStorage.
@@ -285,7 +302,7 @@ function AuthedLayout() {
       }
     } catch { /* ignore */ }
     // Default: open the group that contains the current route.
-    const current = GROUPS.find((g) => g.items.some((it) => resolveUrl(it, isAdmin) === pathname));
+    const current = GROUPS.find((g) => g.items.some((it) => resolveUrl(it, isAdmin) === activeUrl));
     setOpenGroups(current ? { [current.key]: true } : { outpatient: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -337,9 +354,17 @@ function AuthedLayout() {
                     .map((it) => (
                     <SidebarMenuItem key={it.url}>
                       <SidebarMenuButton asChild isActive={pathname === it.url}>
-                        <Link to={it.url as string}>
+                        <Link to={it.url as string} className="relative">
                           <it.icon />
-                          <span>{it.title}</span>
+                          <span className="flex-1">{it.title}</span>
+                          {it.url === "/messages" && unread.total > 0 && (
+                            <>
+                              <span aria-label={`${unread.total} unread messages`} className="ml-auto rounded-full bg-destructive px-1.5 py-0.5 text-[10px] font-semibold text-destructive-foreground group-data-[collapsible=icon]:hidden">
+                                {unread.total > 99 ? "99+" : unread.total}
+                              </span>
+                              <span aria-hidden className="absolute right-1 top-1 hidden h-2 w-2 rounded-full bg-destructive group-data-[collapsible=icon]:block" />
+                            </>
+                          )}
                         </Link>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -356,7 +381,41 @@ function AuthedLayout() {
               if (visibleItems.length === 0 && !group.alwaysShow) return null;
 
               const isOpen = !!openGroups[group.key];
-              const activeInGroup = visibleItems.some((it) => resolveUrl(it, isAdmin) === pathname);
+              const activeInGroup = visibleItems.some((it) => resolveUrl(it, isAdmin) === activeUrl);
+              const renderItem = (it: Item) => {
+                const targetUrl = resolveUrl(it, isAdmin);
+                const count = it.badge ? work.data?.[it.badge] ?? 0 : 0;
+                const isStub = it.url.startsWith("/coming-soon/");
+                return (
+                  <SidebarMenuItem key={`${group.key}-${it.title}-${it.url}`}>
+                    <SidebarMenuButton asChild isActive={activeUrl === targetUrl}>
+                      <Link to={targetUrl.split("?")[0] as string} search={(targetUrl.includes("?") ? Object.fromEntries(new URLSearchParams(targetUrl.split("?")[1])) : undefined) as never}>
+                        <it.icon />
+                        <span className="flex-1">{it.title}</span>
+                        {isStub && (
+                          <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground group-data-[collapsible=icon]:hidden">
+                            soon
+                          </span>
+                        )}
+                        {count > 0 && (
+                          <span className="ml-auto rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground group-data-[collapsible=icon]:hidden">
+                            {count}
+                          </span>
+                        )}
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                );
+              };
+              // A category with a single page needs no header: show the page as a plain link.
+              const [onlyItem] = visibleItems;
+              if (visibleItems.length === 1 && onlyItem) {
+                return (
+                  <SidebarGroup key={group.key} className="py-0">
+                    <SidebarGroupContent><SidebarMenu>{renderItem(onlyItem)}</SidebarMenu></SidebarGroupContent>
+                  </SidebarGroup>
+                );
+              }
 
               return (
                 <Collapsible key={group.key} open={isOpen || activeInGroup} onOpenChange={() => toggle(group.key)}>
@@ -373,31 +432,7 @@ function AuthedLayout() {
                     <CollapsibleContent>
                       <SidebarGroupContent>
                         <SidebarMenu>
-                          {visibleItems.map((it) => {
-                            const targetUrl = resolveUrl(it, isAdmin);
-                            const count = it.badge ? work.data?.[it.badge] ?? 0 : 0;
-                            const isStub = it.url.startsWith("/coming-soon/");
-                            return (
-                              <SidebarMenuItem key={`${group.key}-${it.title}-${it.url}`}>
-                                <SidebarMenuButton asChild isActive={pathname === targetUrl}>
-                                  <Link to={targetUrl.split("?")[0] as string} search={(targetUrl.includes("?") ? Object.fromEntries(new URLSearchParams(targetUrl.split("?")[1])) : undefined) as never}>
-                                    <it.icon />
-                                    <span className="flex-1">{it.title}</span>
-                                    {isStub && (
-                                      <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground group-data-[collapsible=icon]:hidden">
-                                        soon
-                                      </span>
-                                    )}
-                                    {count > 0 && (
-                                      <span className="ml-auto rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground group-data-[collapsible=icon]:hidden">
-                                        {count}
-                                      </span>
-                                    )}
-                                  </Link>
-                                </SidebarMenuButton>
-                              </SidebarMenuItem>
-                            );
-                          })}
+                          {visibleItems.map(renderItem)}
                         </SidebarMenu>
                       </SidebarGroupContent>
                     </CollapsibleContent>
@@ -407,22 +442,7 @@ function AuthedLayout() {
             })}
           </SidebarContent>
           <SidebarFooter>
-            <div className="space-y-2 px-2 py-2 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
-              <div className="truncate">{user?.email}</div>
-              <div className="flex flex-wrap gap-1">
-                {roles.length === 0 ? (
-                  <span className="rounded bg-muted px-1.5 py-0.5">no role</span>
-                ) : (
-                  roles.map((r) => (
-                    <span key={r} className="rounded bg-primary/10 px-1.5 py-0.5 text-primary">{r}</span>
-                  ))
-                )}
-              </div>
-            </div>
-            <Button variant="ghost" size="sm" onClick={signOut} className="justify-start">
-              <LogOut className="h-4 w-4" />
-              <span className="group-data-[collapsible=icon]:hidden">Sign out</span>
-            </Button>
+            <AccountMenu email={user?.email ?? ""} roles={roles} links={accountLinks} activeUrl={activeUrl} onSignOut={() => void signOut()} />
           </SidebarFooter>
         </Sidebar>
 

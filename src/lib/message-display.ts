@@ -27,3 +27,27 @@ export function pickableContacts<T extends { id: string; role: string }>(directo
     return true;
   });
 }
+
+/** Shortens camera-style file names (long unbroken hashes) for display, keeping the ending and extension. */
+export function displayFileName(name: string, max = 36): string {
+  const clean = name.trim();
+  if (clean.length <= max) return clean;
+  const tail = clean.slice(-12);
+  return `${clean.slice(0, max - tail.length - 1)}…${tail}`;
+}
+
+/** Messages from other people that arrived after the reader last opened each conversation. */
+export function unreadByThread(
+  messages: readonly { thread_id: string; sender_id: string; created_at: string }[],
+  reads: readonly { thread_id: string; last_read_at: string | null }[],
+  meId: string,
+): Record<string, number> {
+  const lastRead = new Map(reads.map((r) => [r.thread_id, r.last_read_at ? Date.parse(r.last_read_at) : 0]));
+  const counts: Record<string, number> = {};
+  for (const m of messages) {
+    const seen = lastRead.get(m.thread_id);
+    if (seen === undefined || m.sender_id === meId) continue;
+    if (Date.parse(m.created_at) > seen) counts[m.thread_id] = (counts[m.thread_id] ?? 0) + 1;
+  }
+  return counts;
+}

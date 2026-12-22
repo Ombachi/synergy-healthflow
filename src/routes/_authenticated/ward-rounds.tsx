@@ -58,7 +58,6 @@ function WardRoundsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold flex items-center gap-2"><Stethoscope className="h-6 w-6" /> Consultant ward rounds</h1>
-        <p className="text-sm text-muted-foreground">SOAP progress notes tied to the inpatient stay.</p>
       </div>
 
       <Card>

@@ -306,7 +306,6 @@ function CompletedReports() {
     <div className="space-y-6">
       <div>
         <h1 className="flex items-center gap-2 text-2xl font-semibold"><Archive className="h-6 w-6 text-primary" /> Completed reports</h1>
-        <p className="text-sm text-muted-foreground">Fulfilled records grouped by date. Click any row to expand its details.</p>
       </div>
       <div className="relative max-w-md">
         <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />

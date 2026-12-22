@@ -13,6 +13,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
+import { admissionClosePatch } from "@/lib/visit-sections";
 
 interface Ward {
   id: string;
@@ -68,7 +69,19 @@ export function AdmitPatientButton({
         _reason: reason || null,
       } as never);
       if (error) throw error;
-      return (data as unknown as { inpatient_visit_id: string; bed_code: string }[])?.[0];
+      const row = (data as unknown as { inpatient_visit_id: string; bed_code: string }[])?.[0];
+      // The outpatient visit ends here: complete it with a note pointing to the inpatient encounter.
+      // The database does this itself once its admission rule is updated; this covers databases where it is not.
+      if (row?.inpatient_visit_id) {
+        const source = await supabase.from("visits" as never).select("notes, closed_at").eq("id", visitId).maybeSingle();
+        const current = source.data as unknown as { notes: string | null; closed_at: string | null } | null;
+        const patch = current ? admissionClosePatch(current, row.inpatient_visit_id, new Date().toISOString()) : null;
+        if (patch) {
+          const closed = await supabase.from("visits" as never).update(patch as never).eq("id", visitId).is("closed_at", null);
+          if (closed.error) toast.warning("The patient was admitted, but the outpatient visit could not be closed automatically.");
+        }
+      }
+      return row;
     },
     onSuccess: (row) => {
       toast.success(`Inpatient encounter opened · bed ${row?.bed_code ?? "assigned"}`);

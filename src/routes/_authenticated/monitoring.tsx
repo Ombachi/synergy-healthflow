@@ -81,7 +81,6 @@ function MonitoringPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold flex items-center gap-2"><Gauge className="h-6 w-6" /> Clinical monitoring</h1>
-        <p className="text-sm text-muted-foreground">NEWS2, MEWS, GCS, Braden, Morse Fall Scale, and fluid balance.</p>
       </div>
       <Card><CardContent className="p-4"><AdmissionPicker value={adm} onChange={setAdm} /></CardContent></Card>
 

@@ -172,7 +172,6 @@ function LabTemplatesPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h1 className="flex items-center gap-2 text-2xl font-semibold"><FlaskConical className="h-6 w-6 text-primary" /> Lab result templates</h1>
-        <p className="text-sm text-muted-foreground">Define the parameter rows that lab scientists fill in for each test. Reference ranges drive automatic abnormal flagging.</p>
       </div>
         <Dialog open={newOpen} onOpenChange={setNewOpen}>
           <DialogTrigger asChild><Button><Plus className="h-4 w-4" /> New lab template</Button></DialogTrigger>

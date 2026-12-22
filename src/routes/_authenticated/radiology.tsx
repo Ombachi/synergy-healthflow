@@ -187,7 +187,6 @@ function RadPortal() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-semibold"><ScanLine className="h-6 w-6 text-primary" /> Radiology portal</h1>
-          <p className="text-sm text-muted-foreground">Schedule imaging and publish reports.</p>
         </div>
       </div>
 

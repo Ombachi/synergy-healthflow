@@ -170,9 +170,6 @@ function CriticalResults() {
           <h1 className="flex items-center gap-2 text-2xl font-semibold">
             <AlertTriangle className="h-6 w-6 text-destructive" /> Critical results
           </h1>
-          <p className="text-sm text-muted-foreground">
-            Every critical laboratory value is captured here until it is acknowledged, communicated and closed.
-          </p>
         </div>
         <div className="relative w-full max-w-xs">
           <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />

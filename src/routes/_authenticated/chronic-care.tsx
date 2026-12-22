@@ -113,7 +113,6 @@ function ClinicianChronicView() {
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
           <HeartPulse className="h-6 w-6 text-primary" /> Chronic care & refills
         </h1>
-        <p className="text-sm text-muted-foreground">Active chronic therapy, refill eligibility and adherence.</p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -209,7 +208,6 @@ function PatientChronicView() {
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
           <HeartPulse className="h-6 w-6 text-primary" /> My medications
         </h1>
-        <p className="text-sm text-muted-foreground">Your long-term medicines, when they run out and refill progress.</p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">

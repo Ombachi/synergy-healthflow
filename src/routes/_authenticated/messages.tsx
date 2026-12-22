@@ -12,7 +12,8 @@ import {
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
-import { formatRoleLabel, isImageAttachment, isPdfAttachment, pickableContacts } from "@/lib/message-display";
+import { displayFileName, formatRoleLabel, isImageAttachment, isPdfAttachment, pickableContacts } from "@/lib/message-display";
+import { UNREAD_MESSAGES_KEY, useUnreadMessages } from "@/hooks/use-unread-messages";
 import { groupThreadsByContact, type ParticipantRow } from "@/lib/message-threads";
 
 export const Route = createFileRoute("/_authenticated/messages")({
@@ -76,6 +77,17 @@ function Messages() {
     const { data, error } = await supabase.from("messages" as never).select("id, thread_id, sender_id, body, created_at").in("thread_id", activeThreadIds as never).order("created_at");
     if (error) throw error; return (data as unknown as Message[]) ?? [];
   }});
+
+  // Opening a conversation marks it read, which clears its unread badge here and on the Messages menu icon.
+  const unread = useUnreadMessages();
+  const loadedCount = messages.data?.length ?? -1;
+  useEffect(() => {
+    if (!meId || !activeThreadsKey || loadedCount < 0) return;
+    void supabase.from("thread_participants" as never)
+      .update({ last_read_at: new Date().toISOString() } as never)
+      .eq("user_id", meId).in("thread_id", activeThreadsKey.split(",") as never)
+      .then(() => { void qc.invalidateQueries({ queryKey: [UNREAD_MESSAGES_KEY] }); });
+  }, [meId, activeThreadsKey, loadedCount, qc]);
 
   const msgIds = messages.data?.map((m) => m.id) ?? [];
   const attachments = useQuery({ queryKey: ["att", activeThreadsKey, msgIds.join(",")], enabled: msgIds.length > 0, queryFn: async () => {
@@ -229,14 +241,16 @@ function Messages() {
           {conversations.map((c) => {
             const only = c.kind === "direct" ? c.contactIds[0] : undefined;
             const role = only ? personOf(only).role : `${c.contactIds.length + 1} people`;
+            const unreadCount = c.threadIds.reduce((sum, id) => sum + (unread.byThread[id] ?? 0), 0);
             return (
               <button key={c.key} onClick={() => setActiveKey(c.key)}
                 className={`flex w-full items-start gap-2 px-3 py-2 text-left text-sm hover:bg-accent ${activeKey === c.key ? "bg-accent" : ""}`}>
                 {only ? <User className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" /> : <Users className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{titleOf(c)}</span>
+                  <span className={`block truncate ${unreadCount > 0 ? "font-semibold" : "font-medium"}`}>{titleOf(c)}</span>
                   <span className="block truncate text-xs text-muted-foreground">{role ? `${role} · ` : ""}{new Date(c.updated_at).toLocaleString("en-GB")}</span>
                 </span>
+                {unreadCount > 0 && <span aria-label={`${unreadCount} unread`} className="mt-0.5 shrink-0 rounded-full bg-destructive px-1.5 py-0.5 text-[10px] font-semibold text-destructive-foreground">{unreadCount > 99 ? "99+" : unreadCount}</span>}
               </button>
             );
           })}
@@ -281,7 +295,7 @@ function Messages() {
                           <button key={a.id} type="button" onClick={() => void openAttachment(a)}
                             className={`mt-2 flex items-center gap-2 rounded border px-2 py-1 text-xs ${mine ? "border-primary-foreground/30 hover:bg-primary-foreground/10" : "border-border hover:bg-background"}`}>
                             {isImageAttachment(a) ? <ImageIcon className="h-3.5 w-3.5" /> : <FileText className="h-3.5 w-3.5" />}
-                            <span className="max-w-[200px] truncate">{a.file_name}</span>
+                            <span className="max-w-[200px] truncate">{displayFileName(a.file_name)}</span>
                             <span className="opacity-70">{a.size_bytes ? `${Math.round(a.size_bytes / 1024)}KB` : ""}</span>
                           </button>
                         );
@@ -312,12 +326,12 @@ function Messages() {
       </div>
 
       <Dialog open={viewing !== null} onOpenChange={(v) => { if (!v) setViewing(null); }}>
-        <DialogContent className="max-w-4xl">
-          <DialogHeader><DialogTitle className="truncate pr-6">{viewing?.attachment.file_name}</DialogTitle></DialogHeader>
+        <DialogContent className="max-h-[92vh] w-[calc(100vw-2rem)] max-w-3xl grid-cols-[minmax(0,1fr)] overflow-y-auto">
+          <DialogHeader className="min-w-0 pr-8"><DialogTitle className="truncate text-base" title={viewing?.attachment.file_name}>{viewing ? displayFileName(viewing.attachment.file_name) : ""}</DialogTitle></DialogHeader>
           {viewing && (isImageAttachment(viewing.attachment)
-            ? <img src={viewing.url} alt={viewing.attachment.file_name} className="mx-auto max-h-[70vh] max-w-full rounded object-contain" />
+            ? <img src={viewing.url} alt={viewing.attachment.file_name} className="mx-auto block h-auto max-h-[65vh] w-auto max-w-full rounded object-contain" />
             : isPdfAttachment(viewing.attachment)
-              ? <iframe src={viewing.url} title={viewing.attachment.file_name} className="h-[70vh] w-full rounded border" />
+              ? <iframe src={viewing.url} title={viewing.attachment.file_name} className="h-[65vh] w-full rounded border" />
               : <p className="text-sm text-muted-foreground">This file type has no preview. Download it to open it.</p>)}
           <DialogFooter>
             {viewing && <Button asChild variant="outline"><a href={viewing.url} target="_blank" rel="noreferrer" download={viewing.attachment.file_name}><Download /> Download</a></Button>}

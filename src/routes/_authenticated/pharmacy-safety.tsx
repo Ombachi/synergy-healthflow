@@ -420,9 +420,6 @@ function PharmacySafety() {
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
           <Pill className="h-6 w-6 text-primary" /> Pharmacy safety & stock control
         </h1>
-        <p className="text-sm text-muted-foreground">
-          Interaction screening, expiry surveillance, counselling documentation and statutory controlled-drug reconciliation.
-        </p>
       </div>
 
       <Tabs defaultValue="interactions">
