@@ -6,7 +6,7 @@ import {
   CalendarDays, ChevronDown, ClipboardCheck, ClipboardList, Clock, FileText, FlaskConical, Gauge, Gavel,
   Heart, HeartPulse, Inbox as InboxIcon, LayoutDashboard, ListOrdered, LogOut, MessageSquare, Microscope,
   MapPin, Package, Pill, Receipt, ScanLine, Shield, ShieldAlert, ShieldCheck, ShoppingCart, Siren, Stethoscope,
-  Navigation, Syringe, Ticket, Truck, User, Warehouse, Wallet,
+  Navigation, Syringe, Truck, User, Warehouse, Wallet,
   Users,
 } from "lucide-react";
 
@@ -79,7 +79,7 @@ const GROUPS: Group[] = [
       { title: "Laboratory orders", url: "/lab-order", icon: FlaskConical },
       { title: "Imaging orders", url: stub("outpatient-imaging"), icon: ScanLine },
       { title: "Prescriptions", url: "/prescribe", icon: Pill },
-      { title: "Billing", url: "/billing", icon: Receipt, dept: "billing" },
+      { title: "Billing", url: "/billing", icon: Receipt, dept: "billing", hideForAdmin: true },
       { title: "Insurance", url: "/insurance", icon: Shield, dept: "insurance" },
       { title: "Visit history", url: stub("visit-history"), icon: FileText },
     ],
@@ -200,14 +200,6 @@ const GROUPS: Group[] = [
       { title: "Tenders & bids", url: "/tenders", icon: Gavel },
       { title: "Inventory audit", url: "/audit-inventory", icon: BarChart3 },
       { title: "Stock requests", url: "/orders/stock-requests", icon: ShoppingCart },
-    ],
-  },
-  {
-    key: "staff-self-service", label: "Staff self-service", icon: User,
-    items: [
-      { title: "SOPs & Policies", url: "/hr/documents", icon: FileText },
-      { title: "My requests", url: "/requests", icon: Ticket },
-      { title: "Announcements", url: "/announcements", icon: Bell },
     ],
   },
   {

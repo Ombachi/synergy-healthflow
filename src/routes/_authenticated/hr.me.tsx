@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
+import { Bell, CalendarDays, Clock, FileText, Ticket, Wallet } from "lucide-react";
 import { COUNCILS, daysUntil, licenseStatus, requiredCouncilForPosition } from "@/lib/license-rules";
 
 export const Route = createFileRoute("/_authenticated/hr/me")({
@@ -48,8 +49,9 @@ type Employee = {
 };
 
 function HrMePage() {
-  const { user } = useAuth();
+  const { user, profile, roles } = useAuth();
   const [emp, setEmp] = useState<Employee | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [balances, setBalances] = useState<Array<{ name: string; balance_days: number; used_days: number }>>([]);
   const [pendingLeave, setPendingLeave] = useState(0);
@@ -61,6 +63,7 @@ function HrMePage() {
     void (async () => {
       const { data } = await supabase.from("employees" as never).select("*").eq("id", user.id).maybeSingle();
       setEmp(data as Employee | null);
+      setLoaded(true);
       const year = new Date().getFullYear();
       const { data: lb } = await supabase
         .from("leave_balances" as never)
@@ -100,7 +103,26 @@ function HrMePage() {
     toast.success("Profile saved");
   }
 
-  if (!emp) return <p className="text-sm text-muted-foreground">Loading profile…</p>;
+  if (!loaded) return <p role="status" className="text-sm text-muted-foreground">Loading profile…</p>;
+
+  // A login can exist before HR has opened the employment record: show the account and the shortcuts meanwhile.
+  if (!emp) return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-bold">My staff portal</h1>
+        <Badge variant="secondary">Awaiting HR onboarding</Badge>
+      </div>
+      <Card>
+        <CardHeader><CardTitle>Account</CardTitle><p className="text-xs text-muted-foreground">HR has not opened your employment record yet. Leave balances, payslips and employment details appear here once they do.</p></CardHeader>
+        <CardContent className="grid gap-3 md:grid-cols-3">
+          <F label="Full name" v={profile?.full_name ?? ""} readOnly />
+          <F label="Email" v={user?.email ?? ""} readOnly />
+          <F label="Role" v={roles.map((r) => r.replace(/_/g, " ")).join(", ")} readOnly />
+        </CardContent>
+      </Card>
+      <QuickLinks />
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -116,12 +138,7 @@ function HrMePage() {
         <KPI label="Next payroll" value={nextPayslip ?? "—"} />
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Button asChild variant="outline" className="h-auto py-4"><Link to="/hr/leave">Apply for / view leave</Link></Button>
-        <Button asChild variant="outline" className="h-auto py-4"><Link to="/hr/payslips">My payslips</Link></Button>
-        <Button asChild variant="outline" className="h-auto py-4"><Link to="/attendance">Clock in / attendance</Link></Button>
-        <Button asChild variant="outline" className="h-auto py-4"><Link to="/hr/documents">SOPs & policies</Link></Button>
-      </div>
+      <QuickLinks />
 
       <Card>
         <CardHeader><CardTitle>Personal information</CardTitle><p className="text-xs text-muted-foreground">Official identity details are managed by HR. To change them, submit a request to HR Administration. You can update your phone, address and emergency contact.</p></CardHeader>
@@ -196,6 +213,21 @@ function HrMePage() {
       <div className="flex justify-end">
         <Button onClick={save} disabled={saving}>{saving ? "Saving…" : "Save changes"}</Button>
       </div>
+    </div>
+  );
+}
+
+/** Everything a staff member needs for themselves, one tap away. */
+function QuickLinks() {
+  const tile = "h-auto justify-start gap-3 py-4";
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <Button asChild variant="outline" className={tile}><Link to="/hr/leave"><CalendarDays /> My leave</Link></Button>
+      <Button asChild variant="outline" className={tile}><Link to="/hr/payslips"><Wallet /> My payslips</Link></Button>
+      <Button asChild variant="outline" className={tile}><Link to="/attendance"><Clock /> My attendance</Link></Button>
+      <Button asChild variant="outline" className={tile}><Link to="/hr/documents"><FileText /> SOPs & policies</Link></Button>
+      <Button asChild variant="outline" className={tile}><Link to="/requests"><Ticket /> My requests</Link></Button>
+      <Button asChild variant="outline" className={tile}><Link to="/announcements"><Bell /> Announcements</Link></Button>
     </div>
   );
 }

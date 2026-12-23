@@ -508,6 +508,7 @@ function VisitDetail() {
           </div>
           <div className="flex flex-shrink-0 flex-wrap items-center justify-end gap-2">
             <AssignVisit visitId={v.id} assignedDoctorId={v.assigned_doctor_id} assignedNurseId={v.assigned_nurse_id} />
+            {canOrder && p && <Button asChild variant="outline" size="sm"><Link to="/referrals" search={{ patient: p.id, visit: v.id }}>Refer</Link></Button>}
             {canAdmit && p && !admissionActive && <AdmitPatientButton visitId={v.id} patientName={p.full_name} disabled={finalized} />}
             {canClose && p && <SickOffButton visitId={v.id} patientId={v.patient_id} patientName={p.full_name} mrn={p.medical_record_number} primaryDx={diagnoses.data?.find((d)=>d.is_primary)?.diagnosis ?? diagnoses.data?.[0]?.diagnosis ?? null} userId={user?.id ?? null} />}
             <Button variant="outline" size="sm" onClick={handleExport}><Download className="h-4 w-4" /> PDF</Button>

@@ -3,7 +3,7 @@ import { Pager, usePager } from "@/components/pager";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { FileText, Send, Share2 } from "lucide-react";
+import { FileText, Send, Share2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,8 +13,18 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { RoleGate } from "@/components/role-gate";
 import { generateReferralLetter } from "@/lib/referral-pdf";
+import { useFacility } from "@/components/facility-context";
+import { buildReferralAutofill } from "@/lib/referral-autofill";
 
 export const Route = createFileRoute("/_authenticated/referrals")({
+  // Opened from a visit, the page arrives with that patient and visit already chosen.
+  validateSearch: (search: Record<string, unknown>): { patient?: string; visit?: string } => {
+    const patient = search["patient"]; const visit = search["visit"];
+    return {
+      ...(typeof patient === "string" && patient ? { patient: patient.slice(0, 40) } : {}),
+      ...(typeof visit === "string" && visit ? { visit: visit.slice(0, 40) } : {}),
+    };
+  },
   head: () => ({
     meta: [
       { title: "Referrals & consults — Litu Vault" },
@@ -66,9 +76,12 @@ function ReferralsPage() {
   const { user, profile, hasRole } = useAuth();
   // Nurses may only refer patients under their own care and never see the whole register.
   const nurseScoped = hasRole("nurse") && !hasRole("doctor") && !hasRole("admin");
+  const { activeFacility } = useFacility();
+  const from = Route.useSearch();
   const [search, setSearch] = useState("");
+  const [filling, setFilling] = useState(false);
   const [form, setForm] = useState({
-    patient_id: "", specialty: SPECIALTIES[0], referred_to: "", external_facility: "",
+    patient_id: from.patient ?? "", specialty: SPECIALTIES[0], referred_to: "", external_facility: "",
     urgency: "routine", reason: "", clinical_summary: "", investigations: "", current_medications: "",
   });
 
@@ -134,6 +147,78 @@ function ReferralsPage() {
   const patientById = (id: string) => patients.data?.find((p) => p.id === id);
   const staffName = (id: string | null) => (id ? staff.data?.find((s) => s.id === id)?.full_name ?? "—" : null);
 
+  // The visit this referral was opened from, kept only while its own patient stays selected.
+  const fromVisitId = from.visit && from.patient === form.patient_id ? from.visit : null;
+
+  /** Drafts the summary, investigations and medicines from the patient's records in this branch. */
+  async function autoFill() {
+    const patientId = form.patient_id;
+    if (!patientId) { toast.error("Select a patient first"); return; }
+    setFilling(true);
+    try {
+      const visitRes = await supabase.from("visits" as never)
+        .select("id, facility_id, chief_complaint, reason, notes, opened_at")
+        .eq("patient_id", patientId).order("opened_at", { ascending: false }).limit(50);
+      if (visitRes.error) throw visitRes.error;
+      type V = { id: string; facility_id: string | null; chief_complaint: string | null; reason: string | null; notes: string | null };
+      const allVisits = (visitRes.data as unknown as V[]) ?? [];
+      const elsewhere = new Set(allVisits.filter((v) => v.facility_id && v.facility_id !== activeFacility.id).map((v) => v.id));
+      const visits = allVisits.filter((v) => !elsewhere.has(v.id));
+      // The visit the doctor came from leads; otherwise the most recent one.
+      const lead = visits.find((v) => v.id === fromVisitId) ?? visits[0];
+      const recentIds = [...(lead ? [lead.id] : []), ...visits.filter((v) => v.id !== lead?.id).slice(0, 9).map((v) => v.id)];
+
+      const [dxRes, rxRes, orderRes] = await Promise.all([
+        recentIds.length ? supabase.from("visit_diagnoses" as never).select("visit_id, diagnosis, icd_code, is_primary").in("visit_id", recentIds as never) : Promise.resolve({ data: [], error: null }),
+        recentIds.length ? supabase.from("prescriptions" as never).select("visit_id, medication, dose, frequency, duration, created_at").in("visit_id", recentIds as never).order("created_at", { ascending: false }) : Promise.resolve({ data: [], error: null }),
+        supabase.from("lab_orders" as never).select("id, test_id, visit_id, created_at").eq("patient_id", patientId).order("created_at", { ascending: false }).limit(40),
+      ]);
+      if (dxRes.error) throw dxRes.error;
+      if (rxRes.error) throw rxRes.error;
+      if (orderRes.error) throw orderRes.error;
+      type Dx = { visit_id: string; diagnosis: string; icd_code: string | null; is_primary: boolean };
+      type Rx = { visit_id: string; medication: string; dose: string | null; frequency: string | null; duration: string | null };
+      type Order = { id: string; test_id: string; visit_id: string | null; created_at: string };
+      const dx = (dxRes.data as unknown as Dx[]) ?? [];
+      const rx = (rxRes.data as unknown as Rx[]) ?? [];
+      const orders = ((orderRes.data as unknown as Order[]) ?? []).filter((o) => !o.visit_id || !elsewhere.has(o.visit_id));
+      // Diagnoses and medicines come from the latest visit that recorded any.
+      const dxVisit = recentIds.find((id) => dx.some((d) => d.visit_id === id));
+      const rxVisit = recentIds.find((id) => rx.some((r) => r.visit_id === id));
+
+      let labs: { name: string; value: string | null; units: string | null; flag: string | null; date: string | null }[] = [];
+      if (orders.length) {
+        const [resultRes, testRes] = await Promise.all([
+          supabase.from("lab_results" as never).select("order_id, result_value, units, abnormal_flag, performed_at").in("order_id", orders.map((o) => o.id) as never),
+          supabase.from("lab_tests_catalog" as never).select("id, name").in("id", Array.from(new Set(orders.map((o) => o.test_id))) as never),
+        ]);
+        if (resultRes.error) throw resultRes.error;
+        type Res = { order_id: string; result_value: string | null; units: string | null; abnormal_flag: string | null; performed_at: string | null };
+        const results = (resultRes.data as unknown as Res[]) ?? [];
+        const names = new Map((((testRes.data as unknown as { id: string; name: string }[]) ?? [])).map((t) => [t.id, t.name]));
+        labs = orders.flatMap((o) => results.filter((r) => r.order_id === o.id).map((r) => ({
+          name: names.get(o.test_id) ?? "Laboratory test", value: r.result_value, units: r.units, flag: r.abnormal_flag, date: r.performed_at ?? o.created_at,
+        }))).slice(0, 15);
+      }
+
+      const draft = buildReferralAutofill({
+        complaint: lead?.chief_complaint ?? lead?.reason ?? null, notes: lead?.notes ?? null,
+        diagnoses: dx.filter((d) => d.visit_id === dxVisit), labs, prescriptions: rx.filter((r) => r.visit_id === rxVisit),
+      });
+      if (!draft.clinical_summary && !draft.investigations && !draft.current_medications) { toast.info("No visit notes, results or prescriptions on file for this patient yet."); return; }
+      // Only boxes with something on file are replaced, and only while the same patient is still selected.
+      setForm((f) => f.patient_id !== patientId ? f : {
+        ...f,
+        clinical_summary: draft.clinical_summary || f.clinical_summary,
+        investigations: draft.investigations || f.investigations,
+        current_medications: draft.current_medications || f.current_medications,
+      });
+      toast.success("Filled from the patient's records — review before sending");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not load the patient's records.");
+    } finally { setFilling(false); }
+  }
+
   const create = useMutation({
     mutationFn: async () => {
       if (!form.patient_id) throw new Error("Select a patient");
@@ -148,6 +233,7 @@ function ReferralsPage() {
         clinical_summary: form.clinical_summary || null,
         investigations: form.investigations || null,
         current_medications: form.current_medications || null,
+        ...(fromVisitId ? { visit_id: fromVisitId } : {}),
         referred_by: user!.id,
       } as never).select("*").single();
       if (error) throw error;
@@ -324,6 +410,12 @@ function ReferralsPage() {
                   <Input value={form.external_facility} onChange={(e) => setForm({ ...form, external_facility: e.target.value })}
                     placeholder="e.g. Kenyatta National Hospital" />
                 </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed p-2">
+                <Button type="button" variant="outline" size="sm" disabled={!form.patient_id || filling} onClick={() => void autoFill()}>
+                  <Sparkles className="h-4 w-4" /> {filling ? "Loading records…" : "Auto-fill from recent visit & lab assays"}
+                </Button>
+                <span className="text-xs text-muted-foreground">{form.patient_id ? `For ${patientById(form.patient_id)?.full_name ?? "the selected patient"}. You can edit everything before sending.` : "Select a patient to use this."}</span>
               </div>
               <div><Label>Reason for referral</Label><Textarea rows={2} value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></div>
               <div><Label>Clinical summary</Label><Textarea rows={4} value={form.clinical_summary} onChange={(e) => setForm({ ...form, clinical_summary: e.target.value })} /></div>
